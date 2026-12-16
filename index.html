@@ -128,6 +128,7 @@ window.WEB_MODE=true;
   /* "Ask any AI" relay: shows the prompt to copy, takes the pasted answer */
   let chain=Promise.resolve();
   const keyGet=()=>ls.get('bs:aikey')||'';
+  window.bsHasKey=()=>!!keyGet();
   async function askKey(prompt,kind){
     const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':keyGet(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
       body:JSON.stringify({model:kind==='json'?'claude-haiku-5-5':'claude-sonnet-5-5',max_tokens:kind==='json'?1500:4000,messages:[{role:'user',content:prompt}]})});
@@ -542,7 +543,7 @@ function confirmPick(){const p=readForm(),order=snake(draft.n,draft.first),team=
   if(p._ai){if(window.bsReport)window.bsReport(p._ai,p,($('#e-note')||{}).value);delete p._ai}
   p.team=team;p.slot=slot;p.id='f'+Date.now().toString(36)+Math.floor(rnd()*1e4);
   draft.picks.push(p);fightRes=null;pending=null;$('#p-form').classList.add('hide');$('#p-name').value='';$('#p-msg').innerHTML='';
-  saveDraft();renderDraft();if(!window.WEB_MODE)queueSprite(p);}
+  saveDraft();renderDraft();if(autoSprites())queueSprite(p);}
 function err(m){$('#p-msg').innerHTML=`<div class="msg err">${esc(m)}</div>`}
 
 $('#p-manual').onclick=()=>{const n=$('#p-name').value.trim();$('#p-msg').innerHTML='';showForm(blankPick(n))};
@@ -575,7 +576,7 @@ specials = optional, e.g. {"name":"Fresh from the oven","chance":0.5,"trigger":"
 $('#p-look').onclick=async()=>{const n=$('#p-name').value.trim();if(!n)return err('Type a pick first.');
   if(!sample){$('#p-msg').innerHTML=`<div class="msg err">Fill in the stats by hand.</div>`;showForm(blankPick(n));return}
   const btn=$('#p-look');btn.disabled=true;btn.textContent='Looking up…';$('#p-msg').innerHTML='<p class="muted">Waiting for the AI\'s stats…</p>';
-  const spriteP=window.WEB_MODE?Promise.resolve(null):drawSprite({name:n,version:'prime version',universe:'',traits:''}).catch(()=>null);
+  const spriteP=autoSprites()?drawSprite({name:n,version:'prime version',universe:'',traits:''}).catch(()=>null):Promise.resolve(null);
   const others=draft.picks.map(p=>`${p.name} (Team ${p.team}${p.universe?', '+p.universe:''}): STR ${p.str} INT ${p.int} AGI ${p.agi} SPD ${p.spd} CON ${p.con}`).join('\n')||'none yet';
   const prompt=`You assign fight stats for a draft battle simulator. Draft: "${draft.name}". Format: ${draft.fmt}. ${draft.size?'Size slots: very small <5 lb, small 5-50 lb, medium 50-500 lb, large 500+ lb (adult body weight; a swarm is sized by one individual).':''}
 Draft rules: ${draft.extra||'standard'}. Each universe once: ${draft.uni}.
@@ -911,6 +912,8 @@ Make it as ACCURATE and recognizable as possible: its real/canon colors, body sh
 Canvas: exactly 32x32 pixels. Full body, side or three-quarter view, FACING RIGHT, centered horizontally, feet/base on row 30-31, filling most of the canvas. 1-pixel dark outline around the silhouette, 2-3 shades per color for shading, light source top-left. Transparent background.
 Return JSON only: {"palette":{"a":"#rrggbb", "b":"#rrggbb", ... up to 16 entries, single lowercase letters a-p},"rows":[32 strings, each exactly 32 characters, using "." for transparent and palette letters for colors]}`;
   const r=await sample.json(prompt,{modelTier:'complex'});const sp=cleanSprite(r);if(!sp)throw new Error('bad sprite');return sp}
+/* On the hosted site, sprites draw by themselves while drafting only when an API key is saved (no popups). Otherwise use the Draw missing sprites button. */
+function autoSprites(){return !window.WEB_MODE||!!(window.bsHasKey&&window.bsHasKey())}
 /* sprite agents: up to 3 Claude calls draw sprites at once, in the background */
 const spriteJobs=new Set(),spriteQueue=[];var pendingSprites=pendingSprites||new WeakSet();let spriteActive=0;const SPRITE_AGENTS=3;
 function queueSprite(p,force){if(!sample||!p||!p.id)return;if(!force&&pendingSprites.has(p))return;if(!force&&p.sprite)return;if(spriteJobs.has(p.id))return;spriteJobs.add(p.id);spriteQueue.push(p);pumpSprites()}
