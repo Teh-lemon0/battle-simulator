@@ -1,0 +1,11 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Each series lives under its own unguessable 12-character code, e.g. series/ABCD2345EFGH/fights/{id}.
+    // Anyone who knows a code can read and write that series. Nobody can list which codes exist.
+    match /series/{code}/{coll}/{doc} {
+      allow read, write: if code.matches('^[A-Z0-9]{12,20}$')
+                         && coll in ['fights', 'state'];
+    }
+  }
+}

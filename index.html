@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Battle Simulator</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%278%27 height=%2716%27 fill=%27%232a6fe0%27/%3E%3Crect x=%278%27 width=%278%27 height=%2716%27 fill=%27%23d63c2c%27/%3E%3C/svg%3E">
+<meta name="description" content="A battle simulator for 5v5 snake drafts between two teams. Draft fighters or animals into size slots, let an AI assign stats for strength, intelligence, agility, speed and constitution, then run a fight decided by real random rolls. It writes a cinematic, spoiler-free fight story with a full roll table and keeps the series record, like a fantasy draft scoreboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f4f7,#121419);--card:light-dark(#ffffff,#1c1f26);--ink:light-dark(#14161b,#eceef2);--mute:light-dark(#5b6170,#9aa1b1);--line:light-dark(#dde0e7,#2c313b);--a:#2a6fe0;--b:#d63c2c;--gold:#e8b931;--ok:#1f9d5a;--warn:#c0392b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.cond{font-family:"Barlow Condensed",Impact,sans-serif;letter-spacing:.01em}
+h1{font-size:clamp(32px,6vw,52px);line-height:1.05;margin:0}
+h2{font-size:28px;line-height:1.1;margin:0 0 12px}
+h3{font-size:22px;margin:22px 0 8px}
+pre,.scroll{overflow-x:auto}
+button,select,input,textarea{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.ta{background:var(--a);color:#fff;border-color:var(--a)}
+button.tb{background:var(--b);color:#fff;border-color:var(--b)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+input,select,textarea{min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);width:100%}
+textarea{min-height:80px;resize:vertical}
+label{display:block;font-size:14px;color:var(--mute);font-weight:600}
+label>input,label>select,label>textarea{margin-top:4px;color:var(--ink)}
+.chk{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--ink);font-weight:400}
+.chk input{width:22px;min-height:22px}
+header{background:linear-gradient(90deg,var(--a) 0 50%,var(--b) 50% 100%);color:#fff}
+.hd{max-width:1240px;margin:auto;padding:22px 16px 0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px}
+.hd .side{font-family:"Barlow Condensed";font-weight:800;font-size:clamp(20px,4vw,30px)}
+.hd .side small{display:block;font-family:Barlow;font-weight:600;font-size:14px;opacity:.85}
+.hd .r{text-align:right}
+.score{font-family:"Barlow Condensed";font-weight:800;font-size:clamp(56px,13vw,112px);line-height:1;background:#0d0f13;color:#fff;padding:8px 22px 4px;border-radius:14px 14px 0 0;text-align:center}
+.score span{color:var(--gold)}
+.score small{display:block;font-size:13px;font-family:Barlow;font-weight:600;color:#9aa1b1;padding-bottom:6px}
+nav{background:#0d0f13}
+nav div{max-width:1240px;margin:auto;display:flex;gap:4px;padding:0 16px;overflow-x:auto}
+nav a{color:#c9ced8;text-decoration:none;padding:12px 16px;font-weight:600;border-bottom:3px solid transparent;flex:none}
+nav a.on{color:#fff;border-color:var(--gold)}
+main{max-width:1240px;margin:auto;padding:20px 16px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.teams{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+.team h2{display:flex;justify-content:space-between;align-items:baseline}
+.team.A h2{color:var(--a)}.team.B h2{color:var(--b)}
+.slot{border:1px dashed var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;min-height:56px}
+.slot.full{border-style:solid;background:var(--bg)}
+.slot .tag{font-size:13px;color:var(--mute);font-weight:600}
+.slot .nm{font-weight:600;font-size:17px}
+.pill{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--line);margin:2px 4px 0 0}
+.bars{display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;font-size:13px;align-items:center;margin-top:6px}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ink)}
+.A .bar i{background:var(--a)}.B .bar i{background:var(--b)}
+.clock{font-family:"Barlow Condensed";font-weight:800;font-size:30px}
+.clock.A{color:var(--a)}.clock.B{color:var(--b)}
+.order{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.order b{width:30px;height:30px;display:grid;place-items:center;border-radius:6px;font-size:14px;color:#fff;opacity:.35}
+.order b.A{background:var(--a)}.order b.B{background:var(--b)}
+.order b.now{opacity:1;outline:3px solid var(--gold)}
+.order b.done{opacity:.9}
+.msg{padding:10px 12px;border-radius:8px;margin-top:10px;font-weight:600}
+.msg.err{background:light-dark(#fde6e3,#3a1a17);color:light-dark(#9b2416,#ffb4a8)}
+.msg.ok{background:light-dark(#e1f5ea,#15301f);color:light-dark(#176b3e,#8fe0b2)}
+.muted{color:var(--mute);font-size:14px}
+.story{font-size:17px;max-width:70ch}
+.story h2{font-size:30px;margin-top:8px}
+.story h3{font-size:24px;margin-top:28px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute)}
+td.y{color:var(--ok);font-weight:600}td.n{color:var(--mute)}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px}
+.edit{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.win{font-family:"Barlow Condensed";font-weight:800;font-size:40px;line-height:1.05}
+.win.A{color:var(--a)}.win.B{color:var(--b)}
+.gb{margin-top:12px;background:#0d0f13;border-radius:14px;padding:10px;display:grid;place-items:center}
+#w-cv{width:100%;max-width:768px;aspect-ratio:4/3;image-rendering:pixelated;image-rendering:crisp-edges;border-radius:4px;background:#000}
+.hide{display:none!important}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.hd{grid-template-columns:1fr 1fr}.score{grid-column:1/-1;grid-row:2;border-radius:14px 14px 0 0}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<style>
+#relay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:50;padding:16px}
+#relay .card{max-width:760px;width:100%;max-height:92vh;overflow:auto}
+#relay textarea{font-size:14px}
+</style>
+<script>
+window.WEB_MODE=true;
+(function(){
+  const ALPH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const clean=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,20);
+  const pretty=c=>c.replace(/(.{4})(?=.)/g,'$1-');
+  function newCode(){const a=new Uint32Array(12);crypto.getRandomValues(a);return Array.from(a,v=>ALPH[v%ALPH.length]).join('')}
+  const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+  const qs=new URLSearchParams(location.search);
+  let code=clean(qs.get('series'));
+  const saved=clean(ls.get('bs:series'));
+  if(code&&code!==saved){// switching series: clear this browser's cached copy of the old one
+    try{['bs:draft','bs:fight','bs:record'].forEach(k=>localStorage.removeItem(k))}catch(e){}ls.set('bs:series',code)}
+  if(!code)code=saved;
+  if(code&&code.length<12)code='';
+  const cfg=window.FIREBASE_CONFIG;
+  let fs=null;
+  if(code&&cfg&&cfg.projectId&&window.firebase){try{firebase.initializeApp(cfg);fs=firebase.firestore()}catch(e){fs=null}}
+
+  /* Firestore adapter with the same shape the app uses */
+  const base=()=>'series/'+code+'/';
+  const wrap=s=>({exists:s.exists,data:()=>s.data(),metadata:{fromCache:!!(s.metadata&&s.metadata.fromCache)}});
+  const plain=v=>JSON.parse(JSON.stringify(v));
+  const dbA=fs&&{
+    doc:p=>{const r=fs.doc(base()+p);return{get:async()=>wrap(await r.get()),set:v=>r.set(plain(v)),delete:()=>r.delete(),
+      onSnapshot:cb=>r.onSnapshot(s=>cb(wrap(s)),()=>{})}},
+    collection:p=>{const r=fs.collection(base()+p);const q=x=>({docs:x.docs.map(wrap),metadata:{fromCache:!!x.metadata.fromCache}});
+      return{get:async()=>q(await r.get()),onSnapshot:cb=>r.onSnapshot(x=>cb(q(x)),()=>{})}}};
+
+  /* "Ask any AI" relay: shows the prompt to copy, takes the pasted answer */
+  let chain=Promise.resolve();
+  function relayOnce(prompt,kind){return new Promise((res,rej)=>{
+    const d=document.createElement('div');d.id='relay';
+    d.innerHTML=`<div class="card"><h2>${kind==='json'?'Ask your AI':'Ask your AI for the story'}</h2>
+      <p class="muted">Copy this prompt into any AI chat (Claude, ChatGPT, Gemini…), then paste its whole answer below.</p>
+      <textarea readonly rows="8" class="rp"></textarea>
+      <div class="row" style="margin:8px 0 14px"><button class="pri cp">Copy prompt</button><span class="muted cpm"></span></div>
+      <label>The AI's answer<textarea rows="8" class="ra" placeholder="Paste the answer here"></textarea></label>
+      <div class="row" style="margin-top:10px"><button class="pri ok">Use this answer</button><button class="no">Cancel</button></div><div class="em"></div></div>`;
+    document.body.appendChild(d);const $$=s=>d.querySelector(s);$$('.rp').value=prompt;
+    $$('.cp').onclick=async()=>{try{await navigator.clipboard.writeText(prompt);$$('.cpm').textContent='Copied.'}catch(e){$$('.rp').select();$$('.cpm').textContent='Select the text and copy it.'}};
+    $$('.no').onclick=()=>{d.remove();rej({code:'cancelled'})};
+    $$('.ok').onclick=()=>{const t=$$('.ra').value.trim();if(!t){$$('.em').innerHTML='<div class="msg err">Paste the answer first.</div>';return}
+      if(kind==='json'){const m=t.match(/\{[\s\S]*\}/);try{const v=JSON.parse(m?m[0]:t);d.remove();res(v)}catch(e){$$('.em').innerHTML='<div class="msg err">That answer has no readable JSON. Ask the AI to reply with the JSON only.</div>'}}
+      else{d.remove();res(t.replace(/^```[a-z]*\n?|```$/g,''))}};})}
+  const relay=(p,k)=>{const r=chain.then(()=>relayOnce(p,k));chain=r.catch(()=>{});return r};
+  const flat=i=>typeof i==='string'?i:(i||[]).map(m=>m.content).join('\n\n');
+  const sample=async(input,opts)=>{const text=await relay(flat(input),'text');return{text,truncated:false}};
+  sample.json=async input=>relay(flat(input)+'\n\nReply with the JSON only, no other text.','json');
+  sample.limits=async()=>({});
+
+  window.claude={use:async n=>n==='sample'?sample:n==='db'?(dbA||null):null};
+
+  /* series gate and bar */
+  document.addEventListener('DOMContentLoaded',()=>{
+    const $=s=>document.querySelector(s);
+    if(!code){$('#gate').classList.remove('hide');document.querySelector('main').classList.add('hide');document.querySelector('nav').classList.add('hide')}
+    else{$('#serbar').classList.remove('hide');$('#s-code').textContent=pretty(code);
+      $('#s-sync').textContent=fs?'· synced live with everyone using this code':(cfg&&cfg.projectId?'· could not connect, saving in this browser only':'· sync is not set up on this site yet, saving in this browser only')}
+    const go=c=>{location.href=location.pathname+'?series='+c+'#draft'};
+    $('#g-new').onclick=()=>go(newCode());
+    $('#g-join').onclick=()=>{const c=clean($('#g-code').value);if(c.length<12){$('#g-msg').innerHTML='<div class="msg err">A series code has 12 letters and numbers.</div>';return}go(c)};
+    $('#g-code').addEventListener('keydown',e=>{if(e.key==='Enter')$('#g-join').click()});
+    $('#s-copy').onclick=async()=>{const url=location.origin+location.pathname+'?series='+code;try{await navigator.clipboard.writeText(url);$('#s-copy').textContent='Link copied'}catch(e){prompt('Copy this link',url)}};
+    $('#s-leave').onclick=()=>{ls.set('bs:series','');try{['bs:draft','bs:fight','bs:record'].forEach(k=>localStorage.removeItem(k))}catch(e){};location.href=location.pathname};
+  });
+})();
+</script>
+
+</head>
+<body>
+<header>
+  <div class="hd">
+    <div class="side">Team A<small id="nameA"></small></div>
+    <div class="score" id="score">7<span>–</span>5<small>Draft series</small></div>
+    <div class="side r">Team B<small id="nameB"></small></div>
+  </div>
+</header>
+<nav><div>
+  <a href="#draft" data-v="draft">Draft</a>
+  <a href="#fight" data-v="fight">Fight</a>
+  <a href="#record" data-v="record">Series record</a>
+  <a href="#rules" data-v="rules">Rules and stats</a>
+  <button id="inst" class="hide" style="margin:6px 0 6px auto;background:var(--gold);color:#111;border:0;flex:none">Install as desktop app</button>
+</div></nav>
+
+<div id="gate" class="hide"><div class="card" style="max-width:560px;margin:40px auto">
+  <h2>Pick a series</h2>
+  <p>A series is one rivalry: two teams, their drafts and their record. Start a new one and send the code to your friend, or join with the code they sent you. Nothing personal is stored, only the drafts.</p>
+  <div class="row"><button class="pri" id="g-new">Start a new series</button></div>
+  <h3>Join a series</h3>
+  <div class="row"><input id="g-code" placeholder="ABCD-EFGH-JKLM" style="flex:1 1 200px;text-transform:uppercase"><button id="g-join">Join</button></div>
+  <div id="g-msg"></div>
+</div></div>
+<div id="serbar" class="hide" style="max-width:1240px;margin:12px auto 0;padding:0 16px"><div class="row" style="justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 14px">
+  <span>Series code <b id="s-code" style="font-family:'Press Start 2P',monospace;font-size:13px;letter-spacing:1px"></b> <span class="muted" id="s-sync"></span></span>
+  <span class="row"><button id="s-copy">Copy invite link</button><button id="s-leave">Switch series</button></span></div></div>
+<main>
+<!-- DRAFT -->
+<section id="v-draft">
+  <div class="card" id="setup">
+    <h2>New draft</h2>
+    <div class="grid">
+      <label>Draft name<input id="s-name" placeholder="Draft 13: Mythical creatures"></label>
+      <label>Format
+        <select id="s-fmt">
+          <option value="crossover">Open crossover (any media)</option>
+          <option value="animals">Animals with size slots</option>
+          <option value="show">Single show</option>
+          <option value="food">Food (a hungry eater picks)</option>
+          <option value="custom">Custom</option>
+        </select></label>
+      <label>Picks per team<input id="s-n" type="number" min="1" max="10" value="5"></label>
+      <label>First pick
+        <select id="s-first"><option value="A">Team A</option><option value="B">Team B</option></select></label>
+    </div>
+    <div class="grid" style="margin-top:12px">
+      <label class="chk"><input type="checkbox" id="s-uni" checked> Each universe once across both teams</label>
+      <label class="chk"><input type="checkbox" id="s-size"> Size slots (1 large, 2 medium, 1 small, 1 very small)</label>
+      <label class="chk"><input type="checkbox" id="s-dup" checked> No duplicate picks</label>
+      <label class="chk"><input type="checkbox" id="s-bias"> Biases on</label>
+    </div>
+    <label style="margin-top:12px">Extra rules for this draft (the AI reads these when it sets stats and writes the fight)
+      <textarea id="s-extra" placeholder="One army per team, no companions for the other four, real animals only, extinct allowed…"></textarea></label>
+    <div class="row" style="margin-top:12px"><button class="pri" id="s-go">Start draft</button><span class="muted" id="s-note"></span></div>
+  </div>
+
+  <div id="board" class="hide">
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div><div class="muted" id="b-title"></div><div class="clock" id="b-clock"></div></div>
+        <div class="row"><button id="b-undo">Undo last pick</button><button id="b-new">New draft</button></div>
+      </div>
+      <div class="order" id="b-order"></div>
+      <div id="pickbox" style="margin-top:14px">
+        <div class="row">
+          <input id="p-name" placeholder="Type a pick, like Hippopotamus or Dracula (Castlevania)" style="flex:1 1 280px">
+          <button class="pri" id="p-look">Look up stats</button>
+          <button id="p-manual">Enter by hand</button>
+        </div>
+        <div id="p-msg"></div>
+        <div id="p-form" class="edit hide"></div>
+      </div>
+    </div>
+    <div class="teams">
+      <div class="card team A"><h2>Team A <small class="muted" id="sumA"></small></h2><div id="slotsA"></div></div>
+      <div class="card team B"><h2>Team B <small class="muted" id="sumB"></small></h2><div id="slotsB"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- FIGHT -->
+<section id="v-fight" class="hide">
+  <div class="card" id="f-empty"><h2>No rosters yet</h2><p>Finish a draft first, then come back here to run the fight.</p><a href="#draft">Go to the draft</a></div>
+  <div id="f-main" class="hide">
+    <div class="card">
+      <h2 id="f-title">The fight</h2>
+      <div class="grid">
+        <label>Arena pool (one per line; the first arena is rolled from these, weighted by how many fighters call it home)
+          <textarea id="f-arenas" rows="4"></textarea></label>
+        <div>
+          <label>Scoring<select id="f-mode"><option value="combat">Combat: last team standing</option><option value="food">Food: most eaten and most enjoyed wins</option></select></label>
+          <label style="margin-top:10px">Time of day<select id="f-tod"><option value="roll">Roll it (50/50)</option><option value="day">Day</option><option value="night">Night</option></select></label>
+          <label style="margin-top:10px">Phases before tiebreak<input id="f-ph" type="number" min="3" max="20" value="8"></label>
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="pri" id="f-run">Roll the fight</button>
+        <button id="f-rerate" class="hide">Re-rate every pick for food</button>
+        <span class="muted">Every roll uses your browser's secure random numbers.</span>
+      </div>
+    </div>
+    <div id="f-out" class="hide">
+      <div class="card" id="w-card">
+        <div class="row" style="justify-content:space-between"><h2 style="margin:0">Watch the fight</h2><span class="muted" id="w-status"></span></div>
+        <div class="gb"><canvas id="w-cv" width="256" height="192"></canvas></div>
+        <div class="row" style="margin-top:10px">
+          <button class="pri" id="w-play">Play</button>
+          <button id="w-next">Skip ahead</button>
+          <button id="w-restart">Restart</button>
+          <label style="flex:0 0 140px">Speed<select id="w-speed"><option value="0.6">Slow</option><option value="1" selected>Normal</option><option value="1.8">Fast</option></select></label>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button id="w-draw">Draw missing sprites</button>
+          <label style="flex:1 1 200px">Redraw one fighter<select id="w-pick"></select></label>
+          <button id="w-redraw">Redraw</button>
+        </div>
+        <div id="w-msg"></div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <div class="muted" id="f-runinfo"></div>
+          <div class="row">
+            <button class="pri" id="f-write">Write the story</button>
+            <button id="f-edit">Edit story</button>
+            <button id="f-copy">Copy writeup</button>
+            <button id="f-save">Save to series record</button>
+          </div>
+        </div>
+        <div id="f-msg"></div>
+        <article class="story" id="f-story"><p class="muted">The rolls are in. Press <b>Write the story</b> and an AI turns them into the fight. The result stays hidden here so you can read it fresh.</p></article>
+      </div>
+      <div class="card">
+        <details id="f-rollsd"><summary>Show the roll table (spoilers)</summary>
+          <div id="f-rolls"></div>
+        </details>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- RECORD -->
+<section id="v-record" class="hide">
+  <div class="card">
+    <h2>Series record</h2>
+    <p class="muted" id="r-src"></p>
+    <div class="scroll"><table class="stack" id="r-table"><thead><tr><th>#</th><th>Draft</th><th>Arena</th><th>Winner</th><th>Survivors</th><th></th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="card hide" id="r-view"><div class="row" style="justify-content:space-between"><h2 id="r-vt"></h2><button id="r-vclose">Close</button></div><article class="story" id="r-vs"></article></div>
+  <div class="card">
+    <h3 style="margin-top:0">Add a result by hand</h3>
+    <div class="grid">
+      <label>#<input id="m-num" type="number"></label>
+      <label>Draft<input id="m-name"></label>
+      <label>Arena<input id="m-arena"></label>
+      <label>Winner<select id="m-win"><option>A</option><option>B</option></select></label>
+      <label>Survivors<input id="m-surv"></label>
+    </div>
+    <div class="row" style="margin-top:12px"><button id="m-add">Add result</button></div>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">Back up or move a series</h3>
+    <p class="muted">Copy the whole record (with writeups) as text, or paste one in to add its drafts here.</p>
+    <div class="row"><button id="x-copy">Copy series as text</button><label class="row" style="gap:8px"><input type="file" id="x-file" accept=".json,application/json" style="width:auto"></label><button id="x-paste">Import pasted text</button></div>
+    <textarea id="x-text" placeholder="Paste a copied series here" style="margin-top:10px"></textarea>
+    <div id="x-msg"></div>
+  </div>
+</section>
+
+<!-- RULES -->
+<section id="v-rules" class="hide">
+  <div class="card story" style="max-width:none">
+    <h2>How the stats work</h2>
+    <p>Every pick gets five stats from 0 to 10, set for its prime version. An AI assigns them when you look a pick up, and you can change any number before you confirm the pick.</p>
+    <table class="stack"><thead><tr><th>Stat</th><th>What it does in the fight</th></tr></thead><tbody id="statrules"></tbody></table>
+    <h3>How a fight is rolled</h3>
+    <ol>
+      <li>The arena is rolled from the pool, weighted toward fighters' home worlds. Time of day is 50/50.</li>
+      <li>From phase 2 on, there's a 35% wormhole roll each phase that moves everyone to another arena.</li>
+      <li>Fighters act fastest first. Each one rolls whether it attacks this phase (smart fighters back off from bad matchups), then picks a target. Smart fighters pick favorable targets; low-INT fighters pick almost at random.</li>
+      <li>Teammates who aren't fighting roll to jump in when a teammate is losing (20% + 3% per INT point).</li>
+      <li>Each clash is rolled on combat rating cubed, summed per side, so an 8 beats a 4 about 89% of the time. Close fights (30 to 70%) first roll 25% to be a drawn-out exchange where nobody falls.</li>
+      <li>On the losing side the weakest fighter is most likely to fall. They roll to escape: 35% + 10% per SPD point over the fastest enemy, 80% if they're far weaker (less than half the winner's rating), clamped to 5–95%. An escape costs a wound.</li>
+      <li>Winners each roll to be wounded (25%, lower with high CON).</li>
+      <li>Specials (like a resurrection or a one-time power-up) roll at their own odds.</li>
+      <li>If both teams still stand after the last phase, the team whose survivors have the highest overall stats wins (STR after wounds + INT + AGI + SPD + CON, added up).</li>
+    </ol>
+    <p>The story follows the guide: prime versions and canon-consistent outcomes. Every roll goes in the table at the bottom, never in the story. Violence can be graphic, and the writer is told to explain every event in order: who went after whom, how each wound and escape happened, and where everyone is. Nothing should happen without a reason.</p>
+  </div>
+</section>
+</main>
+
+<script>
+{
+/* ---------- utilities ---------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rnd=()=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]/4294967296};
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const r2=x=>Math.round(x*100)/100;
+const SIZES=['very small','small','medium','large'];
+const SLOT_SET=['large','medium','medium','small','very small'];
+const STATS=[
+ ['str','STR','Strength','Raw fighting power. The base of the combat rating; fights are rolled on rating cubed.'],
+ ['int','INT','Intelligence','Decisions and tactics: who to target, when to back off a bad matchup, when to help a teammate. Never makes a fighter hit harder.'],
+ ['agi','AGI','Agility','Reflexes, precision and evasion. Adds up to ±1.5 to the combat rating (0.3 per point away from 5).'],
+ ['spd','SPD','Speed','Acts first each phase, and every point over the fastest enemy adds 10% to escape a lost fight.'],
+ ['con','CON','Constitution','Toughness and stamina. High CON shrinks wound penalties and the chance of getting hurt; CON under 4 tires after phase 3.']
+];
+$('#statrules').innerHTML=STATS.map(s=>`<tr><td><b>${s[1]}</b> ${s[2]}</td><td>${s[3]}</td></tr>`).join('');
+
+/* ---------- storage: shared db if available, else this browser ---------- */
+let db=null, sample=null;
+const LS={get(k,d){try{const v=localStorage.getItem('bs:'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('bs:'+k,JSON.stringify(v))}catch(e){}}};
+
+/* ---------- state ---------- */
+let draft=LS.get('draft',null);   // {name,fmt,n,first,uni,size,dup,bias,extra,picks:[]}
+let fightRes=LS.get('fight',null);
+let record=LS.get('record',[]);
+let recordFromDb=false;
+
+/* ---------- views ---------- */
+const views=['draft','fight','record','rules'];
+function route(){const v=views.includes(location.hash.slice(1))?location.hash.slice(1):'draft';
+  views.forEach(x=>$('#v-'+x).classList.toggle('hide',x!==v));
+  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
+  if(v==='fight')renderFight(); if(v==='record')renderRecord();}
+addEventListener('hashchange',route);
+
+/* ---------- draft ---------- */
+function snake(n,first){const o=[first];let cur=first==='A'?'B':'A';while(o.length<2*n){o.push(cur);if(o.length<2*n)o.push(cur);cur=cur==='A'?'B':'A'}return o}
+function teamPicks(t){return draft.picks.filter(p=>p.team===t)}
+function slotsFor(){return draft.size?SLOT_SET.slice(0,draft.n).concat(Array(Math.max(0,draft.n-5)).fill('large')):Array(draft.n).fill(null)}
+function assignSlot(team,size){ // smallest open slot that is >= size
+  const slots=slotsFor(),used=teamPicks(team).map(p=>p.slot);
+  const open=slots.map((s,i)=>({s,i})).filter(o=>!used.includes(o.i));
+  if(!draft.size)return open.length?open[0].i:-1;
+  const si=SIZES.indexOf(size);if(si<0)return -2;
+  const fit=open.filter(o=>SIZES.indexOf(o.s)>=si).sort((a,b)=>SIZES.indexOf(a.s)-SIZES.indexOf(b.s));
+  return fit.length?fit[0].i:-1;}
+
+$('#s-fmt').onchange=()=>{const f=$('#s-fmt').value;$('#s-size').checked=f==='animals';$('#s-uni').checked=f==='crossover';
+  $('#s-extra').placeholder=f==='animals'?'Real animals only, extinct allowed, one pick = one healthy prime adult (pack or swarm only if stated)…':f==='tributes'?'Use the tribute roster traits from the guide…':'One army per team, no companions for the other four…';};
+$('#s-go').onclick=()=>{
+  draft={name:$('#s-name').value.trim()||'Untitled draft',fmt:$('#s-fmt').value,n:clamp(+$('#s-n').value||5,1,10),first:$('#s-first').value,
+    uni:$('#s-uni').checked,size:$('#s-size').checked,dup:$('#s-dup').checked,bias:$('#s-bias').checked,extra:$('#s-extra').value.trim(),picks:[]};
+  fightRes=null;saveDraft();renderDraft();};
+$('#b-new').onclick=()=>{if(draft&&draft.picks.length&&!$('#b-new').dataset.sure){$('#b-new').dataset.sure=1;$('#b-new').textContent='Tap again to clear this draft';setTimeout(()=>{delete $('#b-new').dataset.sure;$('#b-new').textContent='New draft'},3000);return}
+  delete $('#b-new').dataset.sure;$('#b-new').textContent='New draft';draft=null;fightRes=null;saveDraft();renderDraft();};
+$('#b-undo').onclick=()=>{if(!draft.picks.length)return;draft.picks.pop();fightRes=null;saveDraft();renderDraft();};
+
+let myLastWrite=0;
+function saveDraft(){LS.set('draft',draft);LS.set('fight',fightRes);
+  if(db){const at=Date.now();myLastWrite=at;db.doc('state/current').set({draft:JSON.stringify(draft),fight:JSON.stringify(fightRes),at}).catch(()=>{})}}
+
+function statBars(p){return `<div class="bars">${STATS.map(s=>`<span>${s[1]}</span><div class="bar"><i style="width:${clamp(+p[s[0]]||0,0,10)*10}%"></i></div><b>${r2(+p[s[0]]||0)}</b>`).join('')}</div>`}
+function thumb(p){if(!p.sprite)return'';try{const c=spriteFromData(p.sprite);return`<img alt="" src="${c.toDataURL()}" style="float:right;width:64px;height:64px;image-rendering:pixelated;margin-left:8px">`}catch(e){return''}}
+function pickCard(p,label){return `<div class="slot full">${thumb(p)}<div class="tag">${esc(label)}</div><div class="nm">${esc(p.name)}</div>
+  <div>${p.universe?`<span class="pill">${esc(p.universe)}</span>`:''}${p.size?`<span class="pill">${esc(p.size)}</span>`:''}${p.lives>1?`<span class="pill">${p.lives} lives</span>`:''}${p.armor>1?`<span class="pill">armor ×${r2(p.armor)}</span>`:''}</div>
+  ${statBars(p)}<div class="muted" style="margin-top:6px">${esc(p.traits||'')}</div>
+  ${(p.specials||[]).length?`<div class="muted"><b>Specials:</b> ${p.specials.map(s=>esc(`${s.name} (${Math.round(s.chance*100)}%, ${s.effect})`)).join('; ')}</div>`:''}</div>`}
+
+function renderDraft(){
+  $('#setup').classList.toggle('hide',!!draft);$('#board').classList.toggle('hide',!draft);
+  if(!draft)return;
+  const order=snake(draft.n,draft.first),k=draft.picks.length,done=k>=order.length,on=order[k];
+  $('#b-title').textContent=draft.name+(draft.size?' · size slots are caps: a smaller pick can fill a bigger slot':'');
+  $('#b-clock').className='clock '+(done?'':on);
+  $('#b-clock').textContent=done?'Draft complete':`Team ${on} is on the clock · pick ${k+1} of ${order.length}`;
+  $('#b-order').innerHTML=order.map((t,i)=>`<b class="${t} ${i<k?'done':''} ${i===k?'now':''}">${i+1}</b>`).join('');
+  $('#pickbox').classList.toggle('hide',done);
+  for(const t of ['A','B']){const slots=slotsFor(),ps=teamPicks(t);
+    $('#slots'+t).innerHTML=slots.map((s,i)=>{const p=ps.find(x=>x.slot===i);const lab=s?s[0].toUpperCase()+s.slice(1)+' slot':'Pick slot '+(i+1);
+      return p?pickCard(p,lab+' · pick #'+(draft.picks.indexOf(p)+1)):`<div class="slot"><div class="tag">${lab}</div><div class="muted">Open</div></div>`}).join('');
+    const sum=ps.reduce((a,p)=>a+(+p.str||0),0);$('#sum'+t).textContent=ps.length?`total STR ${r2(sum)}`:'';}
+  if(done)$('#p-msg').innerHTML=`<div class="msg ok">Both rosters are set. <a href="#fight">Go to the fight</a></div>`;
+}
+
+/* ----- pick form ----- */
+let pending=null;
+function blankPick(name){return{name,version:'',universe:'',size:draft.size?'medium':'',str:5,int:5,agi:5,spd:5,con:5,armor:1,lives:1,dayMod:0,nightMod:0,homes:[],aggression:0.8,traits:'',specials:[],why:''}}
+function showForm(p){pending=p;const f=$('#p-form');f.classList.remove('hide');
+  f.innerHTML=`<div id="e-sp" style="float:right;margin:0 0 8px 12px;text-align:center"></div><div class="grid">
+   <label>Name (prime version)<input id="e-name" value="${esc(p.name)}"></label>
+   <label>Universe or species group<input id="e-uni" value="${esc(p.universe)}"></label>
+   ${draft.size?`<label>Size<select id="e-size">${SIZES.map(s=>`<option ${s===p.size?'selected':''}>${s}</option>`).join('')}</select></label>`:''}
+   <label>Home arenas (comma separated)<input id="e-homes" value="${esc((p.homes||[]).join(', '))}"></label></div>
+   <div class="statgrid" style="margin-top:10px">${STATS.map(s=>`<label title="${esc(s[3])}">${s[1]}<input id="e-${s[0]}" type="number" step="0.5" min="0" max="10" value="${+p[s[0]]}"></label>`).join('')}
+   <label title="Multiplies rating when defending">Armor ×<input id="e-armor" type="number" step="0.05" min="1" max="2" value="${+p.armor}"></label>
+   <label title="Hits it can take before falling (armies, revives)">Lives<input id="e-lives" type="number" min="1" max="5" value="${+p.lives}"></label>
+   <label>Day ±<input id="e-day" type="number" step="0.5" value="${+p.dayMod}"></label>
+   <label>Night ±<input id="e-night" type="number" step="0.5" value="${+p.nightMod}"></label>
+   <label title="Chance it starts a fight each phase">Aggression %<input id="e-agg" type="number" min="0" max="100" value="${Math.round(p.aggression*100)}"></label></div>
+   <label style="margin-top:10px">Traits and canon notes<textarea id="e-traits">${esc(p.traits)}</textarea></label>
+   <label style="margin-top:10px">Specials, one per line as: name | chance % | trigger (phase, losing, death) | effect (boost N, revive, escape, flavor)
+     <textarea id="e-spec">${esc((p.specials||[]).map(s=>`${s.name} | ${Math.round(s.chance*100)} | ${s.trigger} | ${s.effect}${s.effect==='boost'?' '+s.value:''}${s.once?' | once':''}`).join('\n'))}</textarea></label>
+   ${p.why?`<p class="muted"><b>Why these stats:</b> ${esc(p.why)}</p>`:''}
+   <div class="row" style="margin-top:10px"><button class="${(snake(draft.n,draft.first)[draft.picks.length])==='A'?'ta':'tb'}" id="e-ok">Confirm pick</button><button id="e-x">Cancel</button></div>`;
+  showPreview(p);$('#e-ok').onclick=confirmPick;$('#e-x').onclick=()=>{f.classList.add('hide');pending=null};
+}
+var pendingSprites=new WeakSet();
+function showPreview(p){const el=$('#e-sp');if(!el||pending!==p)return;
+  if(p.sprite){try{const c=spriteFromData(p.sprite);el.innerHTML=`<img alt="Sprite" src="${c.toDataURL()}" style="width:128px;height:128px;image-rendering:pixelated;background:linear-gradient(#3a4ac8,#0c1258);border-radius:8px"><div class="muted">Sprite</div>`}catch(e){el.innerHTML=''}}
+  else el.innerHTML=pendingSprites.has(p)?'<div class="muted" style="width:128px;height:128px;display:grid;place-items:center;border:1px dashed var(--line);border-radius:8px">Drawing sprite…</div>':''}
+function readForm(){const p=pending,v=id=>$('#e-'+id)?.value;
+  p.name=v('name').trim();p.universe=v('uni').trim();if(draft.size)p.size=v('size');
+  p.homes=v('homes').split(',').map(s=>s.trim()).filter(Boolean);
+  STATS.forEach(s=>p[s[0]]=clamp(parseFloat(v(s[0]))||0,0,10));
+  p.armor=clamp(parseFloat(v('armor'))||1,1,2);p.lives=clamp(parseInt(v('lives'))||1,1,5);
+  p.dayMod=parseFloat(v('day'))||0;p.nightMod=parseFloat(v('night'))||0;p.aggression=clamp((parseFloat(v('agg'))||0)/100,0,1);
+  p.traits=v('traits').trim();
+  p.specials=v('spec').split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(a=>a[0]).map(a=>{const ef=(a[3]||'flavor').split(/\s+/);
+    return{name:a[0],chance:clamp((parseFloat(a[1])||0)/100,0,1),trigger:['phase','losing','death'].includes(a[2])?a[2]:'phase',effect:['boost','revive','escape','flavor'].includes(ef[0])?ef[0]:'flavor',value:parseFloat(ef[1])||1,once:/once/i.test(a[4]||'')}});
+  return p;}
+const norm=s=>String(s||'').toLowerCase().replace(/^the\s+/,'').replace(/[^a-z0-9]/g,'');
+function confirmPick(){const p=readForm(),order=snake(draft.n,draft.first),team=order[draft.picks.length];
+  if(!p.name)return err('Give the pick a name.');
+  if(draft.dup&&draft.picks.some(x=>norm(x.name)===norm(p.name)))return err(`${p.name} is already drafted.`);
+  if(draft.uni&&p.universe&&draft.picks.some(x=>norm(x.universe)===norm(p.universe)))return err(`The ${p.universe} universe is already used. Each universe can only be drafted once.`);
+  const slot=assignSlot(team,p.size);
+  if(slot===-2)return err('Pick a size for this one.');
+  if(slot<0){const open=slotsFor().filter((s,i)=>!teamPicks(team).some(x=>x.slot===i));
+    return err(`${p.name} is ${p.size}, and Team ${team} only has ${open.join(', ')} left. Slots are caps, so a bigger animal can't fill a smaller slot.`)}
+  p.team=team;p.slot=slot;p.id='f'+Date.now().toString(36)+Math.floor(rnd()*1e4);
+  draft.picks.push(p);fightRes=null;pending=null;$('#p-form').classList.add('hide');$('#p-name').value='';$('#p-msg').innerHTML='';
+  saveDraft();renderDraft();if(!window.WEB_MODE)queueSprite(p);}
+function err(m){$('#p-msg').innerHTML=`<div class="msg err">${esc(m)}</div>`}
+
+$('#p-manual').onclick=()=>{const n=$('#p-name').value.trim();$('#p-msg').innerHTML='';showForm(blankPick(n))};
+$('#p-name').addEventListener('keydown',e=>{if(e.key==='Enter')$('#p-look').click()});
+
+const ANCHORS=`Stat scale anchors from earlier drafts in this series (0-10, relative to the fighters in the same draft):
+Animals (Draft 12): hippo STR 10 INT 3; saltwater crocodile STR 9 (in water; 7 on land) INT 3, armor 1.3; jaguar STR 7 INT 5; Deinonychus STR 5 INT 3; bighorn ram STR 5 INT 2; sun bear STR 5 INT 4; honey badger STR 3 INT 5 armor 1.4 (loose hide); peregrine falcon STR 1 INT 4; platypus STR 1 INT 2; gray squirrel STR 0.5 INT 4.
+Fantasy crossover (Draft 9): Luke Skywalker (Legends) 8.5, Frieren 8.5, Dracula (Castlevania, True Form) 8, Navarog 7.5, Naofumi 7, Asher 5.5, Electro Giant 5, Uruk-hai army 4.5 with 2 lives.`;
+const STAT_GUIDE=`Stats (0-10):
+STR = raw fighting power (main combat weight; fights are rolled on rating cubed).
+INT = tactics and decisions only (target choice, retreating, helping allies).
+AGI = reflexes, precision, evasion.
+SPD = movement speed (acts first, escapes).
+CON = toughness, stamina, endurance (resists wounds, low CON tires in long fights).
+armor = defensive multiplier 1.0-1.5 for hide, shell, plate armor, barriers.
+lives = 1 normally; 2-3 for armies, factions, or canon revives (Guardian's Ghost, the Lamb's Red Crown).
+dayMod/nightMod = rating bonus or penalty by time of day (vampires weak in sunlight, nocturnal hunters +0.5 at night, day raptors that roost at night get a big night penalty).
+aggression = 0-1 chance it starts a fight each phase (territorial = high, herbivores and prey = low, cowards = low).
+specials = canon trump cards with odds, e.g. {"name":"Baryon Mode","chance":0.5,"trigger":"losing","effect":"boost","value":3,"once":true}, {"name":"Resurrection","chance":0.6,"trigger":"death","effect":"revive","once":true}. trigger is phase, losing or death; effect is boost, revive, escape or flavor.`;
+
+const FOOD_GUIDE=`This is a FOOD draft: a starving man eats from a table of dishes, and the team whose food he eats the most of and enjoys the most wins. Rate the specific dish as described (exact toppings and preparation) for a hungry average eater. Stats (0-10):
+STR = taste and enticement (the main weight on what he picks and how much he enjoys it).
+AGI = presentation and smell.
+SPD = how easy and quick it is to eat (finger food high, a whole coconut low).
+CON = heartiness: how filling it is and how well it holds up as it sits (cools, wilts, melts).
+INT = 0. aggression = 0. armor = 1. lives = 1.
+dayMod/nightMod = small bonus when it fits the time (breakfast foods +0.5 in the day, dinner foods +0.5 at night).
+homes = settings it fits (diner, kitchen table, beach, cafe).
+specials = optional, e.g. {"name":"Fresh from the oven","chance":0.5,"trigger":"phase","effect":"boost","value":1,"once":true}. Be accurate about real ingredients; don't invent toppings.`;
+$('#p-look').onclick=async()=>{const n=$('#p-name').value.trim();if(!n)return err('Type a pick first.');
+  if(!sample){$('#p-msg').innerHTML=`<div class="msg err">Fill in the stats by hand.</div>`;showForm(blankPick(n));return}
+  const btn=$('#p-look');btn.disabled=true;btn.textContent='Looking up…';$('#p-msg').innerHTML='<p class="muted">Waiting for the AI\'s stats…</p>';
+  const spriteP=window.WEB_MODE?Promise.resolve(null):drawSprite({name:n,version:'prime version',universe:'',traits:''}).catch(()=>null);
+  const others=draft.picks.map(p=>`${p.name} (Team ${p.team}${p.universe?', '+p.universe:''}): STR ${p.str} INT ${p.int} AGI ${p.agi} SPD ${p.spd} CON ${p.con}`).join('\n')||'none yet';
+  const prompt=`You assign fight stats for a draft battle simulator. Draft: "${draft.name}". Format: ${draft.fmt}. ${draft.size?'Size slots: very small <5 lb, small 5-50 lb, medium 50-500 lb, large 500+ lb (adult body weight; a swarm is sized by one individual).':''}
+Draft rules: ${draft.extra||'standard'}. Each universe once: ${draft.uni}.
+Always use the pick's canon PRIME version (peak power, iconic weapons, armor and abilities; no plot armor). For animals: one healthy prime adult (male if larger). No made-up boosts. Stay consistent with canon.
+House rulings to respect: Night King only hurt by Valyrian steel, dragonglass or comparable magic, immune to fire. Finn uses base gold sword; Magic Betty not GOLBetty. Batman base, no-kill code, preps counters. Dragonborn can pause time to heal so only one huge hit kills him. Meliodas stays dead. Naruto's Baryon Mode is one-time. Zombie Mountain immune to poison and head stabs. Rejuvenator banned. Baby dragons only as companions.
+${isFood()?FOOD_GUIDE:STAT_GUIDE+'\n'+ANCHORS}
+Already drafted:
+${others}
+
+The new pick is: "${n}".
+Return JSON only: {"name": "short display name with version in parentheses if it matters", "version": "which prime version", "universe": "franchise or, for animals, broad group like 'Big cats'", "size": ${draft.size?'"very small|small|medium|large"':'null'}, "str":n,"int":n,"agi":n,"spd":n,"con":n,"armor":n,"lives":n,"dayMod":n,"nightMod":n,"aggression":n,"homes":["2-3 home arenas/habitats as short place names"],"traits":"2-3 sentences of combat-relevant canon traits and weaknesses","specials":[...],"why":"one or two sentences on how you allocated the stats"}`;
+  try{const r=await sample.json(prompt,{modelTier:'default'});
+    const p=Object.assign(blankPick(n),r||{});if(!Array.isArray(p.specials))p.specials=[];if(!Array.isArray(p.homes))p.homes=[];
+    p.specials=p.specials.filter(s=>s&&s.name).map(s=>({name:String(s.name),chance:clamp(+s.chance||0,0,1),trigger:['phase','losing','death'].includes(s.trigger)?s.trigger:'phase',effect:['boost','revive','escape','flavor'].includes(s.effect)?s.effect:'flavor',value:+s.value||1,once:!!s.once}));
+    if(draft.size&&!SIZES.includes(p.size))p.size='medium';
+    pendingSprites.add(p);
+    spriteP.then(sp=>{pendingSprites.delete(p);if(sp)p.sprite=sp;
+      if(draft&&draft.picks.includes(p)){if(sp){saveDraft();spriteCache.clear();renderDraft()}else queueSprite(p)}
+      else if(pending===p)showPreview(p)});
+    $('#p-msg').innerHTML='<p class="muted">Check the stats, change anything you disagree with, then confirm.</p>';showForm(p);
+  }catch(e){$('#p-msg').innerHTML=`<div class="msg err">${esc(e&&(e.code==='rate_limited'||e.code==='cancelled')?'The lookup was cancelled. Enter the stats by hand or try again.':e&&e.code==='not_granted'?'Claude lookups were not allowed. You can enter stats by hand.':'The lookup failed. Try again, or enter the stats by hand.')}</div>`;}
+  btn.disabled=false;btn.textContent='Look up stats';};
+
+/* ---------- roll engine ---------- */
+function simulate(roster,opts){
+  const rows=[],skipped=[],events=[];let n=0;
+  const F=roster.map(p=>({...p,wounds:0,alive:true,livesLeft:p.lives||1,usedOnce:{},boost:0}));
+  const name=f=>f.name;
+  const rollRow=(ph,label,odds)=>{const v=rnd(),yes=v<odds;rows.push({n:++n,ph,label,odds:Math.round(odds*100)+'%',rolled:r2(v),res:yes?'YES':'no'});return yes};
+  const pickRow=(ph,label,items,weights)=>{const tot=weights.reduce((a,b)=>a+b,0);let v=rnd()*tot,i=0;for(;i<items.length-1;i++){v-=weights[i];if(v<0)break}
+    rows.push({n:++n,ph,label,odds:'weighted',rolled:'-',res:typeof items[i]==='string'?items[i]:items[i].name});return items[i]};
+  const ph0='Setup';
+  // arena
+  const pool=opts.arenas.map(a=>a.trim()).filter(Boolean);
+  const arenaW=a=>1+F.filter(f=>(f.homes||[]).some(h=>norm(a).includes(norm(h))||norm(h).includes(norm(a)))).length*2;
+  let arena=pool.length?pickRow(ph0,'Arena (weighted toward home worlds)',pool,pool.map(arenaW)):'an open field';
+  let night;
+  if(opts.tod==='roll')night=rollRow(ph0,'Time of day is night',0.5);else{night=opts.tod==='night';rows.push({n:++n,ph:ph0,label:'Time of day (set by you)',odds:'-',rolled:'-',res:night?'night':'day'})}
+  events.push({ph:0,t:`Arena: ${arena}. ${night?'Night':'Day'}.`,start:arena,night});
+  const home=f=>(f.homes||[]).some(h=>norm(arena).includes(norm(h))||norm(h).includes(norm(arena)));
+  const woundPen=f=>opts.wound*(1.5-clamp(f.con,0,10)/10);
+  const fatigue=(f,ph)=>f.con<4&&ph>3?0.25*(4-f.con)*(ph-3):0;
+  const rating=(f,ph)=>Math.max(0.2,f.str+0.3*(f.agi-5)-f.wounds*woundPen(f)+(night?f.nightMod:f.dayMod)+(home(f)?0.5:0)+f.boost-fatigue(f,ph));
+  const alive=t=>F.filter(f=>f.alive&&(!t||f.team===t));
+  const other=t=>t==='A'?'B':'A';
+  const wound=(f,why,ph)=>{f.wounds++;events.push({ph,t:`${f.name} is wounded (${why}).`,wound:f.name})};
+  let phase=0,winner=null,tiebreak=null;
+  for(phase=1;phase<=opts.phases;phase++){
+    const P='P'+phase;const pe=[];
+    if(!alive('A').length||!alive('B').length)break;
+    if(phase>=2){if(rollRow(P,'Wormhole to another world',0.35)){const rest=pool.filter(a=>a!==arena);
+      if(rest.length){arena=pickRow(P,'New arena',rest,rest.map(arenaW));events.push({ph:phase,t:`WORMHOLE: the arena shifts to ${arena}.`,worm:arena})}else skipped.push(`${P} wormhole hit but there was no other arena in the pool.`)}}
+    F.forEach(f=>f.boost=0);
+    // phase specials
+    for(const f of alive())for(const s of f.specials||[])if(s.trigger==='phase'&&s.effect!=='revive'){
+      if(s.once&&f.usedOnce[s.name]){continue}
+      if(rollRow(P,`${f.name}: ${s.name}`,s.chance)){if(s.once)f.usedOnce[s.name]=1;if(s.effect==='boost')f.boost+=s.value;events.push({ph:phase,t:`${f.name} triggers ${s.name}${s.effect==='boost'?` (+${s.value})`:''}.`,spec:f.name,sname:s.name})}}
+    // initiative by speed (ties random)
+    const actors=alive().map(f=>({f,k:f.spd+rnd()})).sort((a,b)=>b.k-a.k).map(o=>o.f);
+    const fights=[];const fightOf=new Map();
+    for(const f of actors){if(fightOf.has(f.id))continue;
+      const foes=alive(other(f.team));if(!foes.length)break;
+      // INT-weighted target choice
+      const k=f.int/3;const w=foes.map(t=>{let x=Math.pow(rating(f,phase)/(rating(t,phase)*(t.armor||1)),k);if(fightOf.has(t.id))x*=f.int>=6?1:0.6;return Math.max(1e-4,x)});
+      const best=Math.max(...foes.map(t=>rating(f,phase)/(rating(t,phase)*(t.armor||1))));
+      // smart fighters back off bad matchups
+      let agg=f.aggression??0.8;if(best<0.7)agg*=clamp(1-f.int/12,0.15,1);
+      if(agg<1&&!rollRow(P,`${f.name} goes on the attack`,agg)){events.push({ph:phase,t:`${f.name} holds back this phase (${best<0.7?'sees no good matchup and stays clear':'not looking for a fight right now'}).`,hold:f.name});continue}
+      const t=pickRow(P,`${f.name}'s target`,foes,w);
+      let fi=fightOf.get(t.id);
+      events.push({ph:phase,t:`${f.name} goes after ${t.name}${fi!==undefined?' (jumping into the fight '+t.name+' is already in)':''}.`,who:f.name,tgt:t.name});
+      if(fi===undefined){fi=fights.length;fights.push({init:f.team,members:[t],starter:f.name,target:t.name});fightOf.set(t.id,fi)}
+      fights[fi].members.push(f);fightOf.set(f.id,fi);
+    }
+    // helpers
+    for(const f of alive())if(!fightOf.has(f.id)){const mine=fights.map((x,i)=>({x,i})).filter(o=>o.x.members.some(m=>m.team===f.team));
+      if(!mine.length)continue;
+      const tgt=mine.sort((a,b)=>{const bal=o=>o.x.members.filter(m=>m.team===f.team).reduce((s,m)=>s+rating(m,phase)**3,0)-o.x.members.filter(m=>m.team!==f.team).reduce((s,m)=>s+rating(m,phase)**3,0);return bal(a)-bal(b)})[0];
+      const names=tgt.x.members.filter(m=>m.team===f.team).map(name).join(' and ');
+      const bal=tgt.x.members.filter(m=>m.team===f.team).reduce((s,m)=>s+rating(m,phase)**3,0)-tgt.x.members.filter(m=>m.team!==f.team).reduce((s,m)=>s+rating(m,phase)**3,0);
+      if(bal>=0)continue;
+      const ch=clamp(0.2+f.int*0.03,0.2,0.5);
+      if(rollRow(P,`${f.name} jumps in to help ${names}`,ch)){tgt.x.members.push(f);fightOf.set(f.id,tgt.i);events.push({ph:phase,t:`${f.name} rushes in to help ${names}, who is losing.`,help:f.name})}}
+    if(!fights.length){events.push({ph:phase,t:'Nobody engages this phase; fighters circle, hide and regroup.'})}
+    // resolve
+    for(const fi of fights){const att=fi.members.filter(m=>m.team===fi.init),def=fi.members.filter(m=>m.team!==fi.init);
+      if(!att.length||!def.length){skipped.push(`${P}: a fight fell apart before it started.`);continue}
+      const label=`${att.map(name).join('+')} vs ${def.map(name).join('+')}`;
+      const pow=(s,isDef)=>s.reduce((a,m)=>a+Math.pow(rating(m,phase)*(isDef?(m.armor||1):1),3),0);
+      let PA=pow(att,false),PD=pow(def,true);let p=PA/(PA+PD);
+      // losing-trigger boosts
+      for(const m of fi.members){const mySide=m.team===fi.init?p:1-p;if(mySide<0.5)for(const s of m.specials||[])if(s.trigger==='losing'&&s.effect==='boost'&&!(s.once&&m.usedOnce[s.name])){
+        if(rollRow(P,`${m.name}: ${s.name} when losing`,s.chance)){if(s.once)m.usedOnce[s.name]=1;m.boost+=s.value;events.push({ph:phase,t:`${m.name} triggers ${s.name} (+${s.value}) mid-fight.`,spec:m.name,sname:s.name})}}}
+      PA=pow(att,false);PD=pow(def,true);p=PA/(PA+PD);
+      const ev={ph:phase,fight:label,where:arena,ratings:fi.members.map(m=>`${m.name} ${r2(rating(m,phase))}`).join(', '),odds:Math.round(p*100),att:att.map(name),def:def.map(name)};events.push(ev);
+      if(p>0.3&&p<0.7&&rollRow(P,`${label}: drawn-out exchange, nobody falls`,0.25)){
+        ev.result='Drawn-out exchange; nobody falls.';ev.fate='draw';for(const m of fi.members)if(rollRow(P,`${m.name} wounded in the exchange`,clamp(0.3*(1.5-m.con/10),0.05,0.6)))wound(m,'exchange',phase);
+        continue}
+      const attWin=rollRow(P,`${label} (attackers win)`,p);
+      const W=attWin?att:def,L=attWin?def:att;ev.winners=W.map(name).join(', ');ev.wteam=W[0].team;
+      // who falls: weakest most likely
+      const faller=L.length>1?pickRow(P,`${label}: who on the losing side falls`,L,L.map(m=>1/Math.pow(rating(m,phase),2))):L[0];
+      const topW=Math.max(...W.map(m=>rating(m,phase))),fastW=Math.max(...W.map(m=>m.spd));
+      let esc=rating(faller,phase)<topW/2?opts.farWeak:opts.escBase+opts.escSpd*(faller.spd-fastW);esc=clamp(esc,0.05,0.95);
+      let fate;
+      const escSpec=(faller.specials||[]).find(s=>s.effect==='escape'&&(s.trigger==='losing'||s.trigger==='death')&&!(s.once&&faller.usedOnce[s.name]));
+      if(rollRow(P,`${faller.name} escapes`,esc)){fate='escapes, wounded';ev.faller=faller.name;ev.fate='escape';wound(faller,'escaped a lost fight',phase)}
+      else if(escSpec&&rollRow(P,`${faller.name}: ${escSpec.name}`,escSpec.chance)){if(escSpec.once)faller.usedOnce[escSpec.name]=1;fate=`gets away with ${escSpec.name}, wounded`;ev.faller=faller.name;ev.fate='escape';wound(faller,escSpec.name,phase)}
+      else if(faller.livesLeft>1){faller.livesLeft--;faller.wounds++;fate=`loses a life (${faller.livesLeft} left)`;ev.faller=faller.name;ev.fate='life'}
+      else{const rev=(faller.specials||[]).find(s=>s.effect==='revive'&&!(s.once&&faller.usedOnce[s.name]));
+        if(rev&&rollRow(P,`${faller.name}: ${rev.name}`,rev.chance)){if(rev.once)faller.usedOnce[rev.name]=1;faller.wounds++;fate=`falls but comes back through ${rev.name}, wounded`;ev.faller=faller.name;ev.fate='revive'}
+        else{faller.alive=false;fate='is OUT';ev.faller=faller.name;ev.fate='out';
+          rows.push({n:++n,ph:P,label:`${faller.name} is out`,odds:'-',rolled:'-',res:'OUT'})}}
+      ev.result=`${ev.winners} win. ${faller.name} ${fate}.`;
+      for(const m of W)if(rollRow(P,`${m.name} wounded in the win`,clamp(opts.winWound*(1.5-m.con/10),0.03,0.6)))wound(m,'took damage winning',phase);
+      if(!alive('A').length||!alive('B').length)break;}
+    // low-CON fatigue note
+    for(const f of alive())if(fatigue(f,phase+1)>0&&fatigue(f,phase)===0)events.push({ph:phase,t:`${f.name} is starting to tire (low constitution).`});
+    if(!alive('A').length||!alive('B').length)break;
+  }
+  const la=alive('A'),lb=alive('B');
+  if(la.length&&!lb.length)winner='A';else if(lb.length&&!la.length)winner='B';
+  else if(!la.length&&!lb.length){winner=null;tiebreak='Both teams were wiped out in the same exchange: a draw.'}
+  else{const tot=f=>Math.max(0,f.str-f.wounds*woundPen(f))+f.int+f.agi+f.spd+f.con;
+    const sa=la.reduce((s,f)=>s+tot(f),0),sb=lb.reduce((s,f)=>s+tot(f),0);
+    winner=sa>=sb?'A':'B';tiebreak=`Tiebreak after phase ${opts.phases}: highest overall stats among survivors (STR after wounds + INT + AGI + SPD + CON): Team A ${r2(sa)} vs Team B ${r2(sb)}.`}
+  return{rows,skipped:skipped.filter(Boolean),events,winner,tiebreak,night,
+    survivors:F.filter(f=>f.alive).map(f=>({name:f.name,team:f.team,wounds:f.wounds})),
+    fallen:F.filter(f=>!f.alive).map(f=>f.name),phases:Math.min(phase,opts.phases),startArena:rows[0]?.res,at:Date.now()};
+}
+
+/* ---------- food engine: a starving eater works through the table ---------- */
+// STR = taste and enticement, AGI = presentation and smell, SPD = how easy it is to grab and eat,
+// CON = heartiness (how filling it is and how well it holds up as it sits), INT is unused.
+function simulateFood(roster,opts){
+  const rows=[],events=[],skipped=[];let n=0;
+  const F=roster.map(p=>({...p,left:100,eaten:0,joy:[],boost:0,usedOnce:{}}));
+  const rollRow=(ph,label,odds)=>{const v=rnd(),yes=v<odds;rows.push({n:++n,ph,label,odds:Math.round(odds*100)+'%',rolled:r2(v),res:yes?'YES':'no'});return yes};
+  const numRow=(ph,label,lo,hi)=>{const v=rnd(),x=lo+(hi-lo)*v;rows.push({n:++n,ph,label,odds:`${r2(lo)}–${r2(hi)}`,rolled:r2(v),res:String(Math.round(x))});return x};
+  const pickRow=(ph,label,items,weights)=>{const tot=weights.reduce((a,b)=>a+b,0);let v=rnd()*tot,i=0;for(;i<items.length-1;i++){v-=weights[i];if(v<0)break}
+    rows.push({n:++n,ph,label,odds:'weighted',rolled:'-',res:typeof items[i]==='string'?items[i]:items[i].name});return items[i]};
+  const pool=opts.arenas.map(a=>a.trim()).filter(Boolean);
+  const arena=pool.length?pickRow('Setup','Setting',pool,pool.map(()=>1)):'a kitchen table';
+  let night;if(opts.tod==='roll')night=rollRow('Setup','Time of day is night (dinner rather than daytime)',0.5);else{night=opts.tod==='night';rows.push({n:++n,ph:'Setup',label:'Time of day (set by you)',odds:'-',rolled:'-',res:night?'night':'day'})}
+  events.push({ph:0,t:`Setting: ${arena}. ${night?'Night':'Day'}.`,start:arena,night});
+  let hunger=numRow('Setup','How hungry he is (100 = starving)',90,130);
+  events.push({ph:0,t:`The eater walks in starving (hunger ${Math.round(hunger)}).`});
+  const appeal=(f,ph)=>Math.max(0.2,f.str+0.3*(f.agi-5)+(night?f.nightMod:f.dayMod)+f.boost-0.3*(ph-1)*(1-clamp(f.con,0,10)/10));
+  let ph=0,last=null,extra=false;
+  for(ph=1;ph<=Math.max(opts.phases,10)+6;ph++){const P='Bite '+ph;
+    const avail=F.filter(f=>f.left>0.5);if(!avail.length){events.push({ph,t:'Every plate on the table is clean.'});break}
+    if(hunger<=0){if(extra||!rollRow(P,'He goes back for one more bite anyway',0.35)){events.push({ph,t:'He leans back, completely stuffed. The meal is over.',full:true});break}extra=true}
+    F.forEach(f=>f.boost=0);
+    for(const f of avail)for(const s of f.specials||[])if(s.trigger==='phase'&&s.effect==='boost'&&!(s.once&&f.usedOnce[s.name])&&rollRow(P,`${f.name}: ${s.name}`,s.chance)){if(s.once)f.usedOnce[s.name]=1;f.boost+=s.value;events.push({ph,t:`${f.name}: ${s.name} (+${s.value} appeal).`,spec:f.name,sname:s.name})}
+    // he picks what calls to him most; he likes variety, so the last dish is less tempting
+    const w=avail.map(f=>Math.pow(appeal(f,ph),3)*(f===last?0.45:1)*(f.eaten>60?0.8:1));
+    const f=pickRow(P,'What he reaches for',avail,w);
+    const hungerF=clamp(hunger/100,0.35,1.2);
+    let bite=numRow(P,`How much of ${f.name} he eats (% of the dish)`,15,55)*hungerF*(1+0.05*(f.spd-5));bite=Math.max(5,Math.min(f.left,bite));
+    const base=clamp(appeal(f,ph)*10+clamp(hunger,0,120)/4,5,100); // hunger is the best sauce
+    const joy=clamp(numRow(P,`How much he enjoys ${f.name} (0–100)`,base-15,base+15),0,100);
+    f.left-=bite;f.eaten+=bite;f.joy.push({joy,bite});last=f;
+    const fill=bite*(0.5+clamp(f.con,0,10)/10)*0.55;hunger-=fill;
+    const verdict=joy>=85?'loves it':joy>=65?'really likes it':joy>=45?'it is fine':joy>=25?'is not impressed':'regrets it';
+    events.push({ph,t:`He eats ${Math.round(bite)}% of ${f.name} (${Math.round(f.eaten)}% eaten so far) and ${verdict} (enjoyment ${Math.round(joy)}). Hunger left: ${Math.max(0,Math.round(hunger))}.`,eat:f.name,bite:Math.round(bite),total:Math.round(f.eaten),joy:Math.round(joy),verdict,hunger:Math.max(0,Math.round(hunger))});
+    if(f.left<=0.5)events.push({ph,t:`${f.name} is completely finished.`,cleaned:f.name});
+  }
+  const score=f=>{const tot=f.joy.reduce((a,j)=>a+j.bite,0);return tot?f.joy.reduce((a,j)=>a+j.bite*j.joy,0)/100:0};
+  const avgJoy=f=>{const tot=f.joy.reduce((a,j)=>a+j.bite,0);return tot?Math.round(f.joy.reduce((a,j)=>a+j.bite*j.joy,0)/tot):0};
+  const board=F.map(f=>({name:f.name,team:f.team,eaten:Math.round(f.eaten),joy:avgJoy(f),score:r2(score(f))})).sort((a,b)=>b.score-a.score);
+  const sa=r2(board.filter(b=>b.team==='A').reduce((a,b)=>a+b.score,0)),sb=r2(board.filter(b=>b.team==='B').reduce((a,b)=>a+b.score,0));
+  const winner=sa===sb?null:sa>sb?'A':'B';
+  const tiebreak=`Score = amount eaten × enjoyment, added up per team: Team A ${sa} vs Team B ${sb}.`;
+  return{mode:'food',rows,skipped,events,winner,tiebreak,night,board,scores:{A:sa,B:sb},
+    survivors:board.filter(b=>b.eaten>0).slice(0,3).map(b=>({name:`${b.name} (${b.eaten}% eaten)`,team:b.team,wounds:0})),
+    fallen:[],phases:ph,startArena:arena,at:Date.now()}}
+
+/* ---------- fight view ---------- */
+function defaultArenas(){const s=new Set();for(const p of draft.picks)(p.homes||[]).forEach(h=>s.add(h));return[...s].join('\n')}
+var isFood=()=>!!draft&&(draft.fmt==='food'||/\bfood|\bmeal|hungry|\beat(s|er|ing)?\b/i.test(draft.extra||''));
+function renderFight(){const ok=draft&&draft.picks.length===draft.n*2;$('#f-rerate').classList.toggle('hide',!sample||$('#f-mode').value!=='food');if(ok&&$('#f-mode').dataset.for!==draftKey()){$('#f-mode').value=isFood()?'food':'combat';$('#f-mode').dataset.for=draftKey()}
+  $('#f-empty').classList.toggle('hide',ok);$('#f-main').classList.toggle('hide',!ok);if(!ok)return;
+  $('#f-title').textContent=draft.name+': the fight';
+  if(!$('#f-arenas').value.trim()||$('#f-arenas').dataset.for!==draftKey()){$('#f-arenas').value=defaultArenas();$('#f-arenas').dataset.for=draftKey()}
+  showResult();}
+const draftKey=()=>draft?draft.name+draft.picks.map(p=>p.name).join():'';
+$('#f-run').onclick=()=>{
+  if(fightRes&&!$('#f-run').dataset.sure){$('#f-run').dataset.sure=1;$('#f-run').textContent='Tap again to throw out this run and re-roll';setTimeout(()=>{delete $('#f-run').dataset.sure;$('#f-run').textContent='Roll the fight'},4000);return}
+  delete $('#f-run').dataset.sure;$('#f-run').textContent='Roll the fight';
+  const prior=fightRes?(fightRes.reruns||0)+1:0;
+  const sim=$('#f-mode').value==='food'?simulateFood:simulate;
+  fightRes=sim(draft.picks,{arenas:$('#f-arenas').value.split('\n'),tod:$('#f-tod').value,phases:clamp(+$('#f-ph').value||8,3,20),wound:1.5,winWound:0.25,escBase:0.35,escSpd:0.10,farWeak:0.80});
+  fightRes.reruns=prior;fightRes.story='';saveDraft();$('#f-rollsd').open=false;showResult();
+  if(sample&&!window.WEB_MODE){drawMissing();$('#f-write').onclick()}};
+function rollTable(r){return `${r.mode==='food'?`<h3 style="margin-top:0">Final plates</h3><div class="scroll"><table class="stack"><thead><tr><th>Dish</th><th>Team</th><th>Eaten</th><th>Enjoyment</th><th>Score</th></tr></thead><tbody>${r.board.map(b=>`<tr><td>${esc(b.name)}</td><td>${esc(b.team)}</td><td>${b.eaten}%</td><td>${b.joy}</td><td>${b.score}</td></tr>`).join('')}</tbody></table></div><h3>Every roll</h3>`:''}<div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Roll</th><th>Odds</th><th>Rolled</th><th>Result</th></tr></thead><tbody>${r.rows.map(x=>`<tr><td>${x.n}</td><td>${esc(x.ph)}: ${esc(x.label)}</td><td>${esc(x.odds)}</td><td>${esc(x.rolled)}</td><td class="${x.res==='YES'||x.res==='OUT'?'y':x.res==='no'?'n':''}">${esc(x.res)}</td></tr>`).join('')}</tbody></table></div>
+  ${r.skipped.length?`<p class="muted"><b>Skipped:</b> ${esc(r.skipped.join(' '))}</p>`:''}<p class="muted">${esc(r.tiebreak||'')}</p>`}
+function showResult(){const has=!!fightRes;$('#f-out').classList.toggle('hide',!has);if(!has)return;
+  $('#f-runinfo').textContent=`${fightRes.rows.length} rolls · ${fightRes.phases} phases${fightRes.reruns?` · re-roll #${fightRes.reruns}`:''}`;
+  $('#f-rolls').innerHTML=rollTable(fightRes);
+  $('#f-story').innerHTML=fightRes.story?md(fightRes.story):`<p class="muted">The rolls are in. Press <b>Write the story</b> and an AI turns them into the fight. The result stays hidden until you read it.</p>`;
+  $('#f-write').classList.toggle('hide',!sample);
+  wLoad();$('#f-save').disabled=!!fightRes.saved;$('#f-save').textContent=fightRes.saved?'Saved to record':'Save to series record';}
+
+function md(s){const out=[];let para=[];const flush=()=>{if(para.length){out.push('<p>'+inl(para.join(' '))+'</p>');para=[]}};
+  const inl=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*]+)\*/g,'$1<i>$2</i>');
+  let tbl=null;const flushT=()=>{if(tbl){const rows=tbl.filter(r=>!/^\|?\s*:?-{2,}/.test(r.replace(/\|/g,'').trim()?r:'--'));
+      const cells=r=>r.replace(/^\||\|$/g,'').split('|').map(c=>inl(c.trim()));
+      const body=rows.filter(r=>!/^\|[\s:|-]+\|?$/.test(r));
+      out.push(`<div class="scroll"><table class="stack"><thead><tr>${cells(body[0]).map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${body.slice(1).map(r=>`<tr>${cells(r).map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);tbl=null}};
+  for(const l of String(s).split('\n')){const t=l.trim();
+    if(t.startsWith('|')){flush();(tbl=tbl||[]).push(t);continue}else flushT();
+    if(!t){flush();continue}
+    if(/^---+$/.test(t)){flush();out.push('<hr>');continue}
+    const h=t.match(/^(#{1,4})\s+(.*)/);if(h){flush();out.push(h[1].length<=1?`<h2>${inl(h[2])}</h2>`:`<h3>${inl(h[2])}</h3>`);continue}
+    para.push(t)}flush();flushT();return out.join('')}
+
+function rosterText(){return['A','B'].map(t=>`Team ${t}:\n`+teamPicks(t).map(p=>`- ${p.name}${p.version?' ['+p.version+']':''}${p.universe?' — '+p.universe:''}${p.size?' — '+p.size:''}. STR ${p.str}, INT ${p.int}, AGI ${p.agi}, SPD ${p.spd}, CON ${p.con}${p.armor>1?', armor x'+p.armor:''}${p.lives>1?', '+p.lives+' lives':''}. ${p.traits||''}`).join('\n')).join('\n\n')}
+function eventText(r){return r.events.map(e=>e.fight?`Phase ${e.ph} (${e.where}): ${e.fight} — ratings ${e.ratings}; attackers had ${e.odds}% odds. ${e.result}`:`Phase ${e.ph}: ${e.t}`).join('\n')}
+function storyPrompt(){const r=fightRes;if(r.mode==='food')return foodPrompt(r);return `Write a cinematic fight story for a draft battle simulator, from the rolled results below.
+
+Rules for the writing:
+- Cinematic narrative prose, like a movie fight scene or nature-documentary climax. About 1800-2800 words: take the space you need, and give every fight its own beats (the approach, the first exchange, the turn, the finish).
+- Use 6-10 SPOILER-FREE section headers as "## " lines (evocative titles that never reveal who wins or dies).
+- Start with "# ${draft.name}" then a short roster block in bold lines (Team A: ..., Team B: ..., Arena: ...), then "---", then the story.
+- Follow the rolled outcomes EXACTLY: the same fights, the same winners, the same fighters falling in the same order, escapes, wounds, wormholes and arenas. Don't add deaths or change results. You may invent connective detail that fits.
+- Characters act in-character for their canon PRIME version and their INT: smart fighters fight smart, dumb ones don't. Keep everything consistent with canon. Nothing nonsensical.
+- Never mention dice, rolls, odds, stats or percentages in the story.
+- Violence can be graphic: show the injuries, blood and damage that canon and the weapons would really cause. No sexual content.
+- CONTINUITY IS CRITICAL. Never skip a step or let anything happen without explanation. Every event in the log must appear on the page, in order, with cause and effect: how each fighter found its target, why someone held back and where they were, how each wound was taken and how it slows them later, how an escaping fighter got away and where it went, how and why a helper arrived, what the wormhole looked like and where everyone landed. Track each fighter's location and condition from section to section so nobody teleports, heals for no reason or reappears unexplained. If a fighter does nothing in a phase, say briefly what it is doing. ${draft.bias?'Biases are on: characters only remember canon up to their own prime.':'Biases are off.'}
+- After the story, end with a line in bold: **Team X wins.** (or **Draw.**). ${r.tiebreak?'Explain the tiebreak briefly in the last section: '+r.tiebreak:''}
+- Do not include a roll table; it is added separately.
+
+Draft: ${draft.name}. Extra draft rules: ${draft.extra||'none'}.
+${rosterText()}
+
+Time of day: ${r.night?'night':'day'}.
+What happened (in order):
+${eventText(r)}
+
+Final result: ${r.winner?'Team '+r.winner+' wins':'Draw'}. Survivors: ${r.survivors.map(s=>s.name+' (Team '+s.team+(s.wounds?', '+s.wounds+' wounds':'')+')').join(', ')||'none'}.`}
+
+function foodPrompt(r){return `Write a cinematic, funny-but-vivid story for a FOOD draft from the rolled results below. A starving man works his way through a table of dishes; the two teams' foods compete to be eaten the most and enjoyed the most.
+
+Rules for the writing:
+- About 1500-2500 words of narrative prose, like a food documentary crossed with a sports climax. Make the food mouth-watering: smell, steam, texture, sound, temperature.
+- Use 6-10 SPOILER-FREE section headers as "## " lines.
+- Start with "# ${draft.name}" then a bold roster block (Team A: ..., Team B: ..., Setting: ...), then "---", then the story.
+- Follow the log EXACTLY and in order: every bite he takes, which dish, roughly how much, and how much he enjoyed it (show it in his reactions, never as numbers). Dishes he never touches should still be described sitting there, cooling or wilting. Nothing he eats can be uneaten later.
+- Foods are what they really are: describe each dish accurately to its name and the notes below (ingredients, toppings, temperature). Don't invent toppings it doesn't have.
+- Foods don't walk or fight. The only actor is the eater and maybe whoever serves him. Everything happens for a reason; no unexplained events.
+- Never mention dice, rolls, odds, stats, scores or percentages in the story.
+- End with a short wrap-up of which dishes he ate most of and loved most, then a bold line: **Team X wins.** (or **Draw.**).
+
+Draft: ${draft.name}. Extra draft rules: ${draft.extra||'none'}.
+${rosterText()}
+
+Setting: ${r.startArena}. Time of day: ${r.night?'night':'day'}.
+What happened (in order):
+${r.events.map(e=>`Bite ${e.ph}: ${e.t}`).join('\n')}
+
+Final standings (eaten %, average enjoyment): ${r.board.map(b=>`${b.name} (Team ${b.team}) ${b.eaten}% eaten, enjoyment ${b.joy}`).join('; ')}.
+Result: ${r.winner?'Team '+r.winner+' wins':'Draw'}. ${r.tiebreak}`}
+$('#f-mode').onchange=()=>renderFight();
+$('#f-rerate').onclick=async()=>{if(!sample||!draft)return;const b=$('#f-rerate');b.disabled=true;let done=0;const tot=draft.picks.length;
+  b.textContent=`Re-rating 0 of ${tot}…`;
+  const one=async p=>{try{const r=await sample.json(`Rate this dish for a food draft.\n${FOOD_GUIDE}\nDraft rules: ${draft.extra||'none'}\nThe dish: "${p.name}". Notes: ${p.traits||''}\nReturn JSON only: {"str":n,"int":0,"agi":n,"spd":n,"con":n,"dayMod":n,"nightMod":n,"traits":"2-3 accurate sentences on the dish and what makes it tempting or not","specials":[],"why":"one sentence on the ratings"}`,{modelTier:'default'});
+      const live=draft.picks.find(x=>x.id===p.id);if(live&&r){for(const k of ['str','int','agi','spd','con'])if(isFinite(+r[k]))live[k]=clamp(+r[k],0,10);
+        for(const k of ['dayMod','nightMod'])if(isFinite(+r[k]))live[k]=+r[k];if(r.traits)live.traits=String(r.traits);if(r.why)live.why=String(r.why);
+        if(Array.isArray(r.specials))live.specials=r.specials.filter(s=>s&&s.name).map(s=>({name:String(s.name),chance:clamp(+s.chance||0,0,1),trigger:'phase',effect:s.effect==='boost'?'boost':'flavor',value:+s.value||1,once:!!s.once}))}
+    }catch(e){}done++;b.textContent=`Re-rating ${done} of ${tot}…`};
+  const q=[...draft.picks];await Promise.all(Array.from({length:4},async()=>{while(q.length)await one(q.shift())}));
+  saveDraft();renderDraft();b.disabled=false;b.textContent='Re-rate every pick for food';$('#f-msg').innerHTML='<div class="msg ok">Every dish was re-rated for food mode. Check the Draft tab, then roll.</div>';$('#f-out').classList.remove('hide')};
+let storyCtl=null;
+$('#f-edit').onclick=()=>{if(!fightRes)return;const b=$('#f-edit');
+  if(b.dataset.on){const t=$('#f-edtxt');if(t){fightRes.story=t.value;saveDraft()}delete b.dataset.on;b.textContent='Edit story';showResult();return}
+  b.dataset.on=1;b.textContent='Save story';$('#f-story').innerHTML='<label>Story text (## lines are headers, **bold** works)<textarea id="f-edtxt" style="min-height:420px"></textarea></label>';$('#f-edtxt').value=fightRes.story||''};
+$('#f-write').onclick=async()=>{if(!sample||!fightRes)return;const b=$('#f-write');b.disabled=true;b.textContent='Writing…';$('#f-msg').innerHTML='';
+  const run=fightRes;if(storyCtl)storyCtl.abort();const ctl=storyCtl=new AbortController();
+  $('#f-story').innerHTML='<p class="muted">Waiting for the AI\'s story…</p>';
+  try{const res=await sample(storyPrompt(),{modelTier:'complex',signal:ctl.signal,onText:({text})=>{if(fightRes===run)$('#f-story').innerHTML=md(text)}});
+    if(fightRes!==run)return;
+    fightRes.story=res.text;saveDraft();$('#f-story').innerHTML=md(res.text);
+    if(res.truncated)$('#f-msg').innerHTML='<div class="msg err">The story got cut off. Press Write the story again for a full version.</div>';
+  }catch(e){if(fightRes!==run||ctl.signal.aborted)return;$('#f-msg').innerHTML=`<div class="msg err">${esc(e&&(e.code==='rate_limited'||e.code==='cancelled')?'The story was cancelled.':'The story could not be written. Try again, or copy the writeup and paste it into a project thread.')}</div>`;showResult()}
+  b.disabled=false;b.textContent=fightRes.story?'Rewrite the story':'Write the story';};
+
+function writeupMd(){const r=fightRes;const tbl=['| # | Roll | Odds | Rolled | Result |','|---|---|---|---|---|',...r.rows.map(x=>`|${x.n}|${x.ph}: ${x.label}|${x.odds}|${x.rolled}|${x.res}|`)].join('\n');
+  const head=r.story||`# ${draft.name}\n\n(Story not written yet.)\n\n${rosterText()}`;
+  return `${head}\n\n---\n\n## Roll table\n\n${r.mode==='food'?`Food mode: each bite he picks a dish weighted by appeal cubed (taste + presentation, minus cooling for dishes with low heartiness; the dish he just ate is less tempting). Bite size scales with hunger and how easy the dish is to eat; enjoyment is rolled around the dish's appeal plus a hunger bonus (he enjoys everything more when starving). Team score = amount eaten × enjoyment.\n\n| Dish | Team | Eaten | Enjoyment | Score |\n|---|---|---|---|---|\n${r.board.map(b=>`|${b.name}|${b.team}|${b.eaten}%|${b.joy}|${b.score}|`).join('\n')}\n\n`:''}${r.mode==='food'?'':`Fight odds use combat rating cubed (STR + 0.3×(AGI−5) − wounds, adjusted by CON, time of day, home arena and specials). Escapes are 35% + 10% per speed point over the fastest enemy, 80% when far weaker. Winners are wounded 25% of the time (scaled by CON). Wormholes are 35% per phase from phase 2.`}${r.reruns?`\n\n**Re-roll note:** this is re-roll #${r.reruns}; only this run counts.`:''}\n\n${tbl}\n\n${r.skipped.length?'**Skipped:** '+r.skipped.join(' ')+'\n\n':''}${r.tiebreak?r.tiebreak+'\n\n':''}**Series record: Team A ${tally().A}, Team B ${tally().B}${tally().T?', '+tally().T+(tally().T>1?' ties':' tie'):''}.**`}
+$('#f-copy').onclick=async()=>{try{await navigator.clipboard.writeText(sample||fightRes.story?writeupMd():storyPrompt()+'\n\n'+writeupMd());$('#f-msg').innerHTML='<div class="msg ok">Copied. Paste it into a project thread or a note.</div>'}catch(e){$('#f-msg').innerHTML='<div class="msg err">Your browser blocked copying here.</div>'}};
+$('#f-save').onclick=async()=>{if(!fightRes||fightRes.saved)return;
+  const num=Math.max(0,...record.map(x=>+x.num||0))+1;
+  const entry={id:'d'+num+'-'+Date.now().toString(36),num,name:draft.name,arena:fightRes.startArena||'',winner:fightRes.winner||'Draw',
+    survivors:fightRes.survivors.map(s=>s.name).join(', '),teamA:teamPicks('A').map(p=>p.name).join(', '),teamB:teamPicks('B').map(p=>p.name).join(', '),at:Date.now()};
+  fightRes.saved=true;record.push(entry);entry.writeup=writeupMd();await saveEntry(entry);saveDraft();showResult();renderScore();
+  $('#f-msg').innerHTML=`<div class="msg ok">Saved as draft #${num}. Series: Team A ${tally().A}, Team B ${tally().B}.</div>`;};
+
+/* ---------- pixel battle viewer ---------- */
+const cv=$('#w-cv'),cx=cv.getContext('2d');cx.imageSmoothingEnabled=false;
+const VW=256,VH=192,TB=128;
+const W={steps:[],i:0,t:0,playing:false,last:0,key:''};
+const spriteCache=new Map();
+const hashN=s=>{let h=2166136261;for(const c of String(s))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0};
+const prng=seed=>()=>{seed=Math.imul(seed^seed>>>15,seed|1);seed^=seed+Math.imul(seed^seed>>>7,seed|61);return((seed^seed>>>14)>>>0)/4294967296};
+function pickByName(n){return draft&&draft.picks.find(p=>p.name===n)}
+
+/* ----- sprites ----- */
+function fallbackSprite(p){const c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');const r=prng(hashN(p.name));
+  const col=p.team==='A'?['#1d4fa8','#2a6fe0','#7fb0ff']:['#9c2a1e','#d63c2c','#ff9a8a'];
+  const big=SIZES.indexOf(p.size||'medium');const w=10+((big<0?2:big)*3)+Math.floor(r()*4),h=8+Math.floor(r()*8)+(big<0?2:big)*2;
+  const x0=16-w/2|0,y0=30-h;
+  g.fillStyle='#111';g.fillRect(x0-1,y0-1,w+2,h+2);g.fillStyle=col[1];g.fillRect(x0,y0,w,h);g.fillStyle=col[2];g.fillRect(x0+1,y0+1,w-2,2);
+  g.fillStyle='#111';g.fillRect(x0+w-1,y0-6,7,7);g.fillStyle=col[1];g.fillRect(x0+w,y0-5,5,5);g.fillStyle='#fff';g.fillRect(x0+w+2,y0-4,2,2);g.fillStyle='#000';g.fillRect(x0+w+3,y0-4,1,1);
+  g.fillStyle='#111';for(let i=0;i<2;i++){g.fillRect(x0+2+i*(w-5),y0+h,2,2)}
+  return c}
+function spriteFromData(sp){const c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');
+  sp.rows.forEach((row,y)=>{for(let x=0;x<32;x++){const ch=row[x];const col=ch&&ch!=='.'?sp.pal[ch]:null;if(col&&/^#[0-9a-fA-F]{3,8}$/.test(col)){g.fillStyle=col;g.fillRect(x,y,1,1)}}});return c}
+function getSprite(p,flip){const key=p.name+'|'+(p.sprite?hashN(JSON.stringify(p.sprite)):'fb')+'|'+flip;
+  if(spriteCache.has(key))return spriteCache.get(key);
+  let base;try{base=p.sprite?spriteFromData(p.sprite):fallbackSprite(p)}catch(e){base=fallbackSprite(p)}
+  let out=base;if(flip){out=document.createElement('canvas');out.width=out.height=32;const g=out.getContext('2d');g.translate(32,0);g.scale(-1,1);g.drawImage(base,0,0)}
+  spriteCache.set(key,out);return out}
+function cleanSprite(r){if(!r||typeof r!=='object')return null;const pal={};const src=r.palette||r.pal||{};
+  for(const [k,v] of Object.entries(src))if(k.length===1&&k!=='.'&&typeof v==='string'&&/^#[0-9a-fA-F]{3,8}$/.test(v.trim()))pal[k]=v.trim();
+  let rows=Array.isArray(r.rows)?r.rows.map(x=>String(x)):[];if(rows.length<16)return null;
+  rows=rows.slice(0,32).map(x=>(x+'.'.repeat(32)).slice(0,32));while(rows.length<32)rows.unshift('.'.repeat(32));
+  return{pal,rows}}
+async function drawSprite(p){
+  const prompt=`You are a pixel artist making a battle sprite in the style of SNES-era Final Fantasy (Final Fantasy VI) battle sprites: detailed, rich 16-bit shading, side view like the FF party and monster sprites.${isFood()?' This subject is a food dish: draw it on its plate or in its container, appetizing and accurate to its real ingredients.':''}
+Subject: ${p.name}${p.version?' ('+p.version+')':''}${p.universe?', from '+p.universe:''}. ${p.traits||''}
+Make it as ACCURATE and recognizable as possible: its real/canon colors, body shape, markings, iconic weapon, armor, outfit or features. Prime version.
+Canvas: exactly 32x32 pixels. Full body, side or three-quarter view, FACING RIGHT, centered horizontally, feet/base on row 30-31, filling most of the canvas. 1-pixel dark outline around the silhouette, 2-3 shades per color for shading, light source top-left. Transparent background.
+Return JSON only: {"palette":{"a":"#rrggbb", "b":"#rrggbb", ... up to 16 entries, single lowercase letters a-p},"rows":[32 strings, each exactly 32 characters, using "." for transparent and palette letters for colors]}`;
+  const r=await sample.json(prompt,{modelTier:'complex'});const sp=cleanSprite(r);if(!sp)throw new Error('bad sprite');return sp}
+/* sprite agents: up to 3 Claude calls draw sprites at once, in the background */
+const spriteJobs=new Set(),spriteQueue=[];var pendingSprites=pendingSprites||new WeakSet();let spriteActive=0;const SPRITE_AGENTS=3;
+function queueSprite(p,force){if(!sample||!p||!p.id)return;if(!force&&pendingSprites.has(p))return;if(!force&&p.sprite)return;if(spriteJobs.has(p.id))return;spriteJobs.add(p.id);spriteQueue.push(p);pumpSprites()}
+function pumpSprites(){while(spriteActive<SPRITE_AGENTS&&spriteQueue.length){const p=spriteQueue.shift();spriteActive++;
+  (async()=>{let tries=0;for(;;){try{const sp=await drawSprite(p);const live=draft&&draft.picks.find(x=>x.id===p.id);
+        if(live){live.sprite=sp;saveDraft();spriteCache.clear();renderDraft()}break}
+      catch(e){if(e&&(e.code==='rate_limited'||e.code==='cancelled')&&tries++<1){await new Promise(r=>setTimeout(r,20000));continue}
+        if(e&&e.code==='not_granted')break;
+        $('#w-msg').innerHTML=`<div class="msg err">${esc(p.name)}'s sprite didn't come out right. Pick it under Redraw to try again.</div>`;break}}
+    spriteActive--;spriteJobs.delete(p.id);spriteStatus();pumpSprites()})()}
+  spriteStatus()}
+function drawMissing(force){if(!draft)return;
+  if(!sample){$('#w-msg').innerHTML='<div class="msg err">Sprites are off, so fighters use simple placeholder sprites.</div>';return}
+  if(force)queueSprite(force,true);else draft.picks.forEach(p=>queueSprite(p))}
+function spriteStatus(){if(!draft)return;const n=draft.picks.filter(p=>p.sprite).length,busy=spriteJobs.size;$('#w-status').textContent=`Sprites ready: ${n} of ${draft.picks.length}${busy?` · ${busy} being drawn`:''}`;
+  $('#w-pick').innerHTML=draft.picks.map((p,i)=>`<option value="${i}">${esc(p.name)} (Team ${p.team})</option>`).join('');
+  $('#w-draw').classList.toggle('hide',!sample||n+busy>=draft.picks.length);$('#w-redraw').disabled=!sample}
+
+/* ----- backgrounds ----- */
+function biome(a){a=String(a||'').toLowerCase();const has=re=>re.test(a);
+  return{water:has(/river|lake|sea|ocean|mangrove|swamp|beach|coast|bay|harbor|island|shallows|pond|creek/),
+    kind:has(/kitchen|table|diner|restaurant|cafe|café|potluck|picnic|stove|skillet|counter|dining|buffet|bakery|cookout|bbq|grill/)?'indoor':has(/space|void|lumpy|homeworld|cosmic|astral|moon base/)?'void':has(/snow|\bice\b|arctic|tundra|frozen|winterfell|the wall|north/)?'snow':has(/castle|keep|throne|twins|camelot|hall|dungeon|palace|fortress|temple|citadel|cathedral/)?'castle':has(/city|york|office|street|town|boardwalk|urban|village|camp|school|mall/)?'city':has(/desert|dune|sahara|wasteland/)?'desert':has(/canyon|mountain|rock|cliff|crag|peak|volcano|cave/)?'rock':has(/jungle|rainforest|amazon|borneo|forest|wood|fablehaven|grove|pantanal/)?'jungle':has(/savanna|plain|prairie|steppe|serengeti/)?'savanna':'field'}}
+const bgCache=new Map();
+function background(arena,night){const key=arena+'|'+night;if(bgCache.has(key))return bgCache.get(key);
+  const c=document.createElement('canvas');c.width=VW;c.height=VH;const g=c.getContext('2d');const b=biome(arena),r=prng(hashN(arena));
+  const px=(x,y,w,h,col)=>{g.fillStyle=col;g.fillRect(x|0,y|0,w|0,h|0)};
+  // sky
+  const sky=night?['#0b1030','#141c48','#1e2a5e']:b.kind==='void'?['#2a0f3d','#4a1d63','#6b2d84']:b.kind==='desert'?['#f3b562','#f6cc7f','#fbe3a8']:['#4f9be8','#78b6f0','#a8d2f7'];
+  if(b.kind==='void'&&!night)sky.reverse();
+  if(b.kind==='indoor'){const wall=night?'#5a4632':'#e9d8b8',trim=night?'#3d2f22':'#c9b28a';px(0,0,VW,66,wall);for(let y=6;y<66;y+=12)px(0,y,VW,1,trim);
+    px(150,8,70,46,'#6b4a2e');px(154,12,62,38,night?'#101a3c':'#9fd3f5');px(184,12,2,38,'#6b4a2e');px(154,30,62,2,'#6b4a2e');
+    if(night){px(196,16,6,6,'#f4f1d0');for(let i=0;i<8;i++)px(156+r()*58,14+r()*30,1,1,'#fff')}else{px(196,16,8,8,'#fff6b0')}
+    px(20,14,40,30,'#a03a2a');px(22,16,36,26,'#d9a066');px(30,26,20,8,'#7a3a1a');px(84,0,2,20,'#333');px(76,20,18,8,night?'#ffe08a':'#ddd');
+    px(0,66,VW,VH-66,night?'#6a4428':'#b07a48');for(let i=0;i<12;i++)px(0,70+i*8,VW,1,night?'#5a3820':'#9a6838');
+    for(let x=0;x<VW;x+=16)for(let y=66;y<VH;y+=16)if(((x+y)/16)%2<1)px(x,y,16,16,'rgba(255,255,255,0.10)');
+    const plat=(x,y,w)=>{g.fillStyle='#d8d8d8';g.beginPath();g.ellipse(x,y,w,w*0.3,0,0,7);g.fill();g.fillStyle='#ffffff';g.beginPath();g.ellipse(x,y-1,w-5,w*0.22,0,0,7);g.fill()};
+    bgCache.set(key,c);return c}
+  for(let i=0;i<3;i++)px(0,i*22,VW,22,sky[i]);
+  if(night){for(let i=0;i<40;i++)px(r()*VW,r()*60,1,1,r()<.3?'#fff':'#9fb0ff');px(196,12,12,12,'#f4f1d0');px(199,12,9,9,sky[0]);px(195,14,2,8,'#f4f1d0')}
+  else if(b.kind!=='void'){px(20,10,12,12,'#fff6b0');px(22,8,8,16,'#fff6b0');px(18,12,16,8,'#fff6b0');for(let i=0;i<3;i++){const x=60+i*60+r()*20,y=14+r()*18;px(x,y,28,6,'#ffffff');px(x+6,y-4,14,4,'#ffffff')}}
+  else{for(let i=0;i<30;i++)px(r()*VW,r()*66,2,2,['#ff9be3','#9bf0ff','#fff'][i%3])}
+  // horizon features
+  const dk=night?0.55:1;const sh=(hex)=>{const n=parseInt(hex.slice(1),16);const f=x=>Math.round(x*dk).toString(16).padStart(2,'0');return'#'+f(n>>16)+f(n>>8&255)+f(n&255)};
+  const ground={field:['#6fbf4e','#5aa83e'],savanna:['#d8c06a','#c4aa52'],jungle:['#3f8f3a','#2f7a2c'],rock:['#b98a5e','#a0734b'],desert:['#e8c98a','#d8b26c'],city:['#8c8c94','#77777f'],castle:['#8e8a7e','#78746a'],snow:['#eef4fb','#d4e2f0'],void:['#5b3a7a','#4a2d66']}[b.kind];
+  if(b.kind==='jungle'){for(let i=0;i<14;i++){const x=i*18+r()*8,h=30+r()*20;px(x+6,66-h+10,4,h,sh('#5a3a1e'));px(x-2,66-h,22,14,sh(i%2?'#2f7a2c':'#3f9a3a'));px(x+2,66-h-6,14,8,sh('#4fae44'))}}
+  else if(b.kind==='rock'||b.kind==='desert'){for(let i=0;i<6;i++){const x=i*44+r()*10,h=20+r()*28;px(x,66-h,40,h,sh(b.kind==='rock'?'#a55f3a':'#d9a860'));px(x+4,66-h,10,h,sh(b.kind==='rock'?'#c47a4c':'#ecc27c'));if(b.kind==='rock'&&/rock|mountain|peak/.test(arena.toLowerCase()))px(x+12,66-h-10,16,10,sh('#f2f2f2'))}}
+  else if(b.kind==='city'){for(let i=0;i<10;i++){const x=i*25,h=24+r()*36;px(x,66-h,22,h,sh('#4b5263'));for(let y=66-h+4;y<62;y+=6)for(let xx=x+3;xx<x+20;xx+=5)px(xx,y,2,3,night?(r()<.5?'#ffd76a':'#2b3040'):'#a9c4e0')}}
+  else if(b.kind==='castle'){px(30,26,180,40,sh('#6f6a60'));for(let x=30;x<210;x+=12)px(x,20,7,6,sh('#6f6a60'));px(100,10,40,56,sh('#7d776c'));for(let x=100;x<140;x+=10)px(x,4,6,6,sh('#7d776c'));px(114,40,12,26,'#2a1d12');for(let i=0;i<5;i++)px(46+i*36,38,4,8,night?'#ffb74a':'#2a2a35')}
+  else if(b.kind==='snow'){for(let i=0;i<5;i++){const x=i*52+r()*10,h=26+r()*24;px(x,66-h,48,h,sh('#9fb3c8'));px(x+10,66-h,26,8,'#ffffff')}for(let i=0;i<10;i++){const x=r()*VW;px(x+3,48,3,18,sh('#3a2a1a'));px(x,40,9,10,sh('#2f5e3a'))}}
+  else if(b.kind==='savanna'){for(let i=0;i<4;i++){const x=20+i*60+r()*20;px(x+8,46,3,20,sh('#5a3a1e'));px(x,40,20,6,sh('#3f7a2c'));px(x+3,36,14,4,sh('#4f8f38'))}}
+  else if(b.kind==='void'){for(let i=0;i<5;i++){const x=r()*220,y=30+r()*30;px(x,y,18,8,'#e9a2ff');px(x+4,y-4,10,4,'#f3c8ff')}}
+  else{for(let i=0;i<8;i++){const x=r()*VW;px(x,56,16,10,sh('#3f8f3a'));px(x+4,52,8,4,sh('#4fae44'))}}
+  // ground
+  px(0,66,VW,VH-66,sh(ground[0]));for(let i=0;i<80;i++)px(r()*VW,68+r()*(VH-70),3,1,sh(ground[1]));
+  if(b.water){px(0,84,VW,22,sh('#2f7ec7'));px(0,84,VW,2,sh('#7cc0f2'));for(let i=0;i<20;i++)px(r()*VW,88+r()*16,6,1,sh('#9fd6ff'));if(b.kind==='jungle'){for(let i=0;i<8;i++)px(r()*VW,80,2,8,sh('#5a3a1e'))}}
+  // battle platforms
+  const plat=(x,y,w)=>{g.fillStyle=sh(ground[1]);g.beginPath();g.ellipse(x,y,w,w*0.28,0,0,7);g.fill();g.fillStyle=sh(ground[0]);g.beginPath();g.ellipse(x,y-1,w-4,w*0.22,0,0,7);g.fill()};
+  bgCache.set(key,c);return c}
+
+/* ----- build the playback from the rolled events ----- */
+function buildSteps(){const r=fightRes,steps=[];if(!r||!draft)return steps;
+  const hp={};draft.picks.forEach(p=>hp[p.name]=100);const alive=new Set(draft.picks.map(p=>p.name)),dead=new Set();
+  const hasStruct=r.events.some(e=>e.start||e.att);
+  let arena=r.startArena||'',night=!!r.night,ph=-1,stage={A:[],B:[]};
+  const byTeam=names=>{const s={A:[],B:[]};names.forEach(n=>{const p=pickByName(n);if(p)s[p.team].push(n)});return s};
+  const push=(text,o={})=>steps.push({text,stage:o.stage||stage,anim:o.anim||'none',who:o.who||[],dur:o.dur||Math.max(1.6,0.9+text.length*0.045),hp:{...hp},arena,night,newArena:o.newArena,lead:o.lead,alive:o.alive||[...alive],dead:[...dead]});
+  if(!hasStruct){push('This fight was rolled with an older version of the app. Roll it again to watch it.',{stage:{A:[],B:[]}});return steps}
+  const tA=teamPicks('A').map(p=>p.name),tB=teamPicks('B').map(p=>p.name);
+  if(r.mode==='food'){
+    push(`A starving man sits down at ${arena.toUpperCase()}! It's ${night?'night':'day'}.`,{stage:{A:[],B:[]},dur:2.6,alive:[]});
+    push(`TEAM B serves ${tB.join(', ')}!`,{stage:{A:[],B:tB},anim:'enter',who:tB,dur:2.8,alive:tB});
+    push(`TEAM A serves ${tA.join(', ')}!`,{stage:{A:tA,B:tB},anim:'enter',who:tA,dur:2.8});
+    for(const e of r.events){if(e.start)continue;
+      if(e.eat){hp[e.eat]=Math.max(0,100-e.total);stage=byTeam([e.eat]);push(`He digs into ${e.eat}! He ${e.verdict}.`,{anim:'hurt',who:[e.eat],dur:2.4});continue}
+      if(e.spec)continue;
+      if(e.cleaned){push(`${e.cleaned} is licked clean!`,{stage:byTeam([e.cleaned]),anim:'faint',who:[e.cleaned],dur:2.2});alive.delete(e.cleaned);dead.add(e.cleaned);continue}
+      if(e.ph===0)continue;
+      push(e.t,{stage:{A:[],B:[]}})}
+    const top=r.board.filter(b=>b.eaten>0).slice(0,3).map(b=>b.name);
+    push(r.winner?`TEAM ${r.winner} WINS the hungry man!`:'It\'s a DRAW!',{stage:byTeam(top),anim:'win',who:draft.picks.filter(p=>p.team===r.winner).map(p=>p.name),dur:3});
+    push(`Team A ${r.scores.A} vs Team B ${r.scores.B} (eaten x enjoyed).`,{stage:byTeam(top),dur:3.2});
+    return steps}
+  push(`A battle begins at ${arena.toUpperCase()}! It's ${night?'night':'day'}.`,{stage:{A:[],B:[]},dur:2.4,alive:[]});
+  push(`TEAM B appears: ${tB.join(', ')}!`,{stage:{A:[],B:tB},anim:'enter',who:tB,dur:2.6,alive:tB});
+  push(`TEAM A's party: ${tA.join(', ')}!`,{stage:{A:tA,B:tB},anim:'enter',who:tA,dur:2.6});
+  for(const e of r.events){
+    if(e.ph&&e.ph!==ph){ph=e.ph;push(`ROUND ${ph}`,{stage:{A:[],B:[]},dur:1.3,anim:'round'});steps[steps.length-1].text2='Round '+ph+'… FIGHT!'}
+    if(e.start)continue;
+    if(e.worm){const old=arena;arena=e.worm;push(`A WORMHOLE tears open! Everyone lands in ${e.worm.toUpperCase()}!`,{stage:{A:[],B:[]},anim:'worm',dur:3,newArena:{from:old,to:e.worm}});continue}
+    if(e.tgt){stage=byTeam([e.who,e.tgt]);push(`${e.who} goes after ${e.tgt}!`,{anim:'lunge',who:[e.who]});continue}
+    if(e.hold){stage=byTeam([e.hold]);push(`${e.hold} holds back and keeps its distance.`,{anim:'idle'});continue}
+    if(e.help){stage=byTeam([...stage.A,...stage.B,e.help]);push(`${e.help} rushes in to help!`,{anim:'enter',who:[e.help]});continue}
+    if(e.spec){stage=byTeam([e.spec]);push(`${e.spec} uses ${String(e.sname).toUpperCase()}!`,{anim:'power',who:[e.spec]});continue}
+    if(e.wound){hp[e.wound]=Math.max(8,hp[e.wound]-22);if(![...stage.A,...stage.B].includes(e.wound))stage=byTeam([e.wound]);push(`${e.wound} is hurt!`,{anim:'hurt',who:[e.wound],dur:1.6});continue}
+    if(e.att){stage=byTeam([...e.att,...e.def]);
+      push(`${e.att.join(' and ')} attack${e.att.length>1?'':'s'} ${e.def.join(' and ')}!`,{anim:'clash',who:e.att,lead:e.def,dur:3});
+      if(e.fate==='draw'){push('A long, brutal exchange… nobody falls!',{anim:'shake',who:[...e.att,...e.def],dur:2.2});continue}
+      push(`${e.winners} win${e.winners.includes(',')?'':'s'} the clash!`,{anim:'lunge',who:e.winners.split(', '),dur:1.8});
+      const f=e.faller;
+      if(e.fate==='out'){hp[f]=0;push(`${f} is OUT!`,{anim:'faint',who:[f],dur:2.4});alive.delete(f);dead.add(f);stage=byTeam([...stage.A,...stage.B].filter(n=>n!==f))}
+      else if(e.fate==='escape'){push(`${f} breaks away and escapes!`,{anim:'flee',who:[f],dur:2});stage=byTeam([...stage.A,...stage.B].filter(n=>n!==f));
+        // the escape wound event follows; show it on the fleeing fighter
+      }
+      else if(e.fate==='life'){hp[f]=Math.max(8,hp[f]-30);push(`${f} takes a heavy loss but keeps fighting!`,{anim:'hurt',who:[f]})}
+      else if(e.fate==='revive'){push(`${f} falls…`,{anim:'faint',who:[f],dur:1.8});hp[f]=30;alive.add(f);dead.delete(f);push(`…but ${f} comes back!`,{anim:'power',who:[f],dur:2})}
+      continue}
+    if(/tire/.test(e.t||'')){const n=e.t.split(' is starting')[0];stage=byTeam([n]);push(`${n} is getting tired…`,{anim:'idle'});continue}
+    push(e.t||'',{stage:{A:[],B:[]}});
+  }
+  const sv=r.survivors.map(s=>s.name);
+  push(r.winner?`TEAM ${r.winner} WINS!`:'It\'s a DRAW!',{stage:byTeam(sv),anim:'win',who:draft.picks.filter(p=>p.team===r.winner).map(p=>p.name),dur:3});
+  if(r.tiebreak)push(r.tiebreak.replace(/\(STR.*?\)/,''),{stage:byTeam(sv),dur:3.5});
+  return steps}
+
+/* ----- drawing: SNES Final Fantasy style side view ----- */
+const FONT='8px "Press Start 2P", monospace',SFONT='6px "Press Start 2P", monospace';
+function wrap(text,maxc){const words=String(text).split(' '),lines=[];let cur='';for(const w of words){if((cur+' '+w).trim().length>maxc){if(cur)lines.push(cur);cur=w}else cur=(cur+' '+w).trim()}if(cur)lines.push(cur);return lines}
+function ffWin(x,y,w,h){const g=cx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#3a4ac8');g.addColorStop(1,'#0c1258');cx.fillStyle=g;cx.fillRect(x+1,y+1,w-2,h-2);
+  cx.fillStyle='#e8e8f8';cx.fillRect(x+2,y,w-4,1);cx.fillRect(x+2,y+h-1,w-4,1);cx.fillRect(x,y+2,1,h-4);cx.fillRect(x+w-1,y+2,1,h-4);
+  cx.fillRect(x+1,y+1,1,1);cx.fillRect(x+w-2,y+1,1,1);cx.fillRect(x+1,y+h-2,1,1);cx.fillRect(x+w-2,y+h-2,1,1);
+  cx.fillStyle='#8890c8';cx.fillRect(x+2,y+1,w-4,1);cx.fillRect(x+1,y+2,1,h-4)}
+function txt(t,x,y,col,font){cx.font=font||FONT;cx.fillStyle='#101010';cx.fillText(t,x+1,y+1);cx.fillStyle=col||'#f8f8f8';cx.fillText(t,x,y)}
+const short=(n,m)=>{n=n.replace(/\s*\(.*?\)\s*/g,' ').replace(/\s+/g,' ').trim();if(n.length<=m)return n.toUpperCase();let o='';for(const w of n.split(' ')){if((o+' '+w).trim().length>m)break;o=(o+' '+w).trim()}return(o||n.slice(0,m)).toUpperCase()};
+const maxHP=p=>Math.round(300+(+p.con||0)*90+(+p.str||0)*45);
+function slots(){const out={};for(const t of ['A','B']){const ps=teamPicks(t);const n=ps.length;
+  ps.forEach((p,i)=>{if(t==='A'){const sp=n>1?Math.min(22,70/(n-1)):0;out[p.name]={x:214-(i%2)*16,y:54+i*sp,s:1,dir:-1}}
+    else{const col=i%2,row=Math.floor(i/2),rows=Math.ceil(n/2);const sp=rows>1?Math.min(34,64/(rows-1)):0;out[p.name]={x:38+col*48,y:58+row*sp+(col?6:0),s:1.15,dir:1}}})}return out}
+function drawFighters(step,k,tt){const S=slots();const prevHp=W.i>0?W.steps[W.i-1].hp:step.hp;const food=fightRes&&fightRes.mode==='food';
+  const names=Object.keys(S).sort((a,b)=>S[a].y-S[b].y);const nums=[];
+  for(const n of names){const p=pickByName(n);if(!p)continue;const team=p.team;const P=S[n];
+    const isAlive=step.alive.includes(n),isDead=step.dead.includes(n);if(!isAlive&&!(isDead&&team==='A'&&!food))continue;
+    const img=getSprite(p,team==='A');let dx=0,dy=0,alpha=1,flash=false,glow=false,lying=isDead,dissolve=0,tint=null;
+    const act=step.who.includes(n),lead=(step.lead||[]).includes(n),dir=P.dir;
+    switch(step.anim){
+      case'enter':if(act){const q=Math.min(1,k*2);dx=(1-q)*(team==='A'?90:-140)}break;
+      case'lunge':if(act){dx=dir*22*Math.sin(Math.PI*Math.min(1,k/.7))}break;
+      case'clash':{const ph=k*3,seg=Math.min(2,Math.floor(ph)),f=ph-seg,attTurn=seg!==1;
+        if((act&&attTurn)||(lead&&!attTurn))dx=dir*24*Math.sin(Math.PI*f);
+        if(((lead&&attTurn)||(act&&!attTurn))&&f>.4&&f<.8){flash=Math.floor(tt*24)%2===0;dx=(Math.floor(tt*40)%2?2:-2)}break}
+      case'shake':if(act||lead)dx=Math.floor(tt*30)%2?2:-2;break;
+      case'hurt':if(act){flash=k<.5&&Math.floor(tt*18)%2===0;dx=k<.35?(Math.floor(tt*40)%2?2:-2):0}break;
+      case'faint':if(act){if(team==='A'&&!food){lying=k>.35;tint=k>.35?'grey':null;flash=k<.35&&Math.floor(tt*18)%2===0}else{dissolve=Math.min(1,Math.max(0,(k-.15)/.7))}}break;
+      case'flee':if(act){const q=Math.min(1,Math.max(0,(k-.1)/.6));dx=-dir*q*150}break;
+      case'power':if(act){glow=true;dy=-Math.abs(Math.sin(k*Math.PI*3))*3}break;
+      case'win':if(act)dy=-Math.abs(Math.sin(k*Math.PI*5))*5;break}
+    if(!step.anim||step.anim==='none'||step.anim==='idle')dy+=(team==='A'&&!isDead)?Math.round(Math.sin(tt*3+P.y)*0.6):0;
+    const w=32*P.s,h=32*P.s;let X=Math.round(P.x-w/2+dx),Y=Math.round(P.y-h+dy);
+    if(food&&!lying&&dissolve<1){cx.fillStyle='#cfcfcf';cx.beginPath();cx.ellipse(P.x+dx,P.y-2,w*.55,w*.16,0,0,7);cx.fill();cx.fillStyle='#fafafa';cx.beginPath();cx.ellipse(P.x+dx,P.y-3,w*.45,w*.11,0,0,7);cx.fill()}
+    if(lying){cx.save();cx.translate(X+w/2,P.y-6);cx.rotate(-Math.PI/2*dir*-1);cx.globalAlpha=.85;cx.filter='grayscale(1) brightness(.8)';cx.drawImage(img,-h/2,-w/2,w,h);cx.restore();cx.filter='none';cx.globalAlpha=1}
+    else if(dissolve>0){for(let yy=0;yy<32;yy++){const off=Math.round((Math.sin(yy*1.7+tt*20))*dissolve*12);cx.globalAlpha=1-dissolve;cx.drawImage(img,0,yy,32,1,X+off,Y+yy*P.s,w,P.s+.5)}
+      cx.globalAlpha=(1-dissolve)*.6;cx.fillStyle='#ff3060';cx.globalCompositeOperation='source-atop';cx.fillRect(X-12,Y,w+24,h);cx.globalCompositeOperation='source-over';cx.globalAlpha=1}
+    else{cx.drawImage(img,X,Y,w,h);if(flash){cx.save();cx.globalCompositeOperation='lighter';cx.globalAlpha=.8;cx.drawImage(img,X,Y,w,h);cx.restore()}}
+    if(glow){for(let i=0;i<6;i++){const a=tt*3+i;cx.fillStyle=i%2?'#fff8a0':'#a0e8ff';cx.fillRect(Math.round(X+w/2+Math.cos(a)*w*.6),Math.round(Y+h-((tt*40+i*14)%h)),2,2)}}
+    // slash effect on whoever is being hit in a clash
+    if(step.anim==='clash'&&(act||lead)){const ph=k*3,seg=Math.min(2,Math.floor(ph)),f=ph-seg;const hit=(seg!==1)?lead:act;
+      if(hit&&f>.4&&f<.75){const q=(f-.4)/.35;cx.strokeStyle='#ffffff';cx.lineWidth=2;cx.beginPath();cx.moveTo(X+w*(.1+q*.3),Y+h*(.1));cx.lineTo(X+w*(.5+q*.4),Y+h*(.9));cx.stroke();
+        cx.strokeStyle='#ffe060';cx.lineWidth=1;cx.beginPath();cx.moveTo(X+w*(.9-q*.3),Y+h*.15);cx.lineTo(X+w*(.4-q*.3),Y+h*.85);cx.stroke()}}
+    const d=(prevHp[n]??100)-(step.hp[n]??100);if(d>0&&k>.15)nums.push({x:X+w/2,y:Y,v:food?`-${Math.round(d)}%`:String(Math.round(d*maxHP(p)/100)),k})}
+  for(const m of nums){const q=Math.min(1,(m.k-.15)/.5);const by=-Math.abs(Math.sin(q*Math.PI*1.5))*10*(1-q*.5);cx.font=FONT;const tw=cx.measureText(m.v).width;txt(m.v,Math.round(m.x-tw/2),Math.round(m.y+6+by),'#ffffff')}}
+function render(){const step=W.steps[W.i];cx.clearRect(0,0,VW,VH);
+  if(!step){cx.fillStyle='#000';cx.fillRect(0,0,VW,VH);return}
+  const k=Math.min(1,W.t/step.dur),tt=performance.now()/1000;const food=fightRes&&fightRes.mode==='food';
+  let arena=step.arena;if(step.anim==='worm'&&step.newArena)arena=k<.5?step.newArena.from:step.newArena.to;
+  cx.drawImage(background(arena,step.night),0,0);
+  drawFighters(step,k,tt);
+  if(step.anim==='worm'){const a=Math.sin(k*Math.PI);for(let rr=0;rr<14;rr++){cx.strokeStyle=['#b04cff','#4ce1ff','#ffffff'][rr%3];cx.globalAlpha=a;cx.lineWidth=3;cx.beginPath();cx.arc(128,64,(rr*12+tt*60)%180,0,7);cx.stroke()}cx.globalAlpha=1}
+  if(step.anim==='round'){ffWin(68,48,120,28);cx.font='12px "Press Start 2P", monospace';const tw=cx.measureText(step.text).width;txt(step.text,Math.round(128-tw/2),67,'#ffffff','12px "Press Start 2P", monospace')}
+  // top message window
+  const tx=step.text2||step.text;if(step.anim!=='round'&&tx){const shown=tx.slice(0,Math.floor(Math.min(1,k*2.4)*tx.length));const lines=wrap(tx,29).slice(0,2);const sl=wrap(shown,29).slice(0,2);
+    ffWin(4,3,248,8+lines.length*11);sl.forEach((l,i)=>txt(l,10,14+i*11))}
+  // bottom menus: enemies on the left, party with HP on the right
+  ffWin(0,TB,92,VH-TB);ffWin(92,TB,164,VH-TB);
+  const prevHp=W.i>0?W.steps[W.i-1].hp:step.hp;
+  teamPicks('B').forEach((p,i)=>{const on=step.alive.includes(p.name);txt(short(p.name,13),6,TB+12+i*11,on?'#f8f8f8':'#6870a0',SFONT)});
+  teamPicks('A').forEach((p,i)=>{const n=p.name,on=step.alive.includes(n);const v=(prevHp[n]??100)+((step.hp[n]??100)-(prevHp[n]??100))*Math.min(1,k*2);
+    const y=TB+12+i*11;const col=!on?'#6870a0':v<25?'#f8e050':'#f8f8f8';txt(short(n,12),98,y,col,SFONT);
+    if(food){txt(`${Math.round(100-v)}%`,178,y,col,SFONT)}else{const m=maxHP(p);txt(on?`${Math.round(v*m/100)}/${m}`:'KO',176,y,col,SFONT)}
+    cx.fillStyle='#202860';cx.fillRect(232,y-5,19,4);cx.fillStyle=on?(v<25?'#f0c030':'#58d878'):'#404870';cx.fillRect(232,y-5,Math.round(19*v/100),4)});
+  if(k>=1&&!W.playing&&W.i<W.steps.length-1&&Math.floor(tt*2)%2){txt('▼',240,TB-6)}
+}
+function loop(now){const dt=Math.min(.1,(now-W.last)/1000);W.last=now;
+  if(W.playing){const step=W.steps[W.i];W.t+=dt*(+$('#w-speed').value||1);
+    if(step&&W.t>=step.dur+.25){if(W.i<W.steps.length-1){W.i++;W.t=0}else{W.playing=false;$('#w-play').textContent='Replay'}}}
+  render();requestAnimationFrame(loop)}
+requestAnimationFrame(t=>{W.last=t;loop(t)});
+function wLoad(){const key=fightRes?fightRes.at+'|'+(fightRes.reruns||0):'';if(key===W.key)return;W.key=key;W.steps=buildSteps();W.i=0;W.t=0;W.playing=false;$('#w-play').textContent='Play';spriteStatus()}
+$('#w-play').onclick=async()=>{if(!W.steps.length)return;
+  if($('#w-play').textContent==='Replay'){W.i=0;W.t=0}
+  if(W.playing){W.playing=false;$('#w-play').textContent='Play';return}
+  if(sample&&!window.WEB_MODE)drawMissing();
+  W.playing=true;$('#w-play').textContent='Pause'};
+$('#w-next').onclick=()=>{if(W.i<W.steps.length-1){W.i++;W.t=0}};
+$('#w-restart').onclick=()=>{W.i=0;W.t=0;W.playing=true;$('#w-play').textContent='Pause'};
+$('#w-draw').onclick=()=>drawMissing();
+$('#w-redraw').onclick=()=>{const p=draft.picks[+$('#w-pick').value];if(p)drawMissing(p)};
+cv.onclick=()=>$('#w-next').click();
+document.fonts&&document.fonts.load(FONT).catch(()=>{});
+
+/* ---------- record ---------- */
+const SEED=[].map(x=>({...x,id:'seed'+x.num}));
+const fileOf=x=>x.file||(/^seed\d+$/.test(x.id||'')?`writeups/draft-${x.num}.md`:'');
+function tally(){const t={A:0,B:0,T:0};record.forEach(x=>{if(x.winner==='A'||x.winner==='B')t[x.winner]++;else t.T++});return t}
+function renderScore(){const t=tally();$('#score').innerHTML=`${t.A}<span>–</span>${t.B}<small>Draft series${record.length?' · '+record.length+' drafts':''}${t.T?' · '+t.T+(t.T>1?' ties':' tie'):''}</small>`}
+function renderRecord(){const rows=[...record].sort((a,b)=>(b.num||0)-(a.num||0));
+  $('#r-src').textContent=recordFromDb?'Saved with the app, so it is the same on every device you open it on.':'Saved in this browser only (shared saving is not available in this view).';
+  $('#r-table tbody').innerHTML=rows.map(x=>`<tr><td>${esc(x.num)}</td><td>${esc(x.name)}</td><td>${esc(x.arena)}</td><td><b style="color:var(--${x.winner==='A'?'a':x.winner==='B'?'b':'mute'})">${x.winner==='A'||x.winner==='B'?'Team '+esc(x.winner):esc(x.winner)}</b></td><td>${esc(x.survivors)}</td>
+    <td><div class="row">${x.writeup||fileOf(x)?`<button data-view="${esc(x.id)}">Read</button>`:''}<button data-del="${esc(x.id)}">Delete</button></div></td></tr>`).join('');
+  $('#r-table').onclick=async e=>{const v=e.target.closest('[data-view]'),d=e.target.closest('[data-del]');
+    if(v){const x=record.find(r=>r.id===v.dataset.view);$('#r-view').classList.remove('hide');$('#r-vt').textContent=`Draft ${x.num}: ${x.name}`;$('#r-view').scrollIntoView({behavior:'smooth'});
+      if(x.writeup)$('#r-vs').innerHTML=md(x.writeup);else{$('#r-vs').innerHTML='<p class="muted">Loading…</p>';(window.__WRITEUPS&&window.__WRITEUPS[fileOf(x)]!=null?Promise.resolve(window.__WRITEUPS[fileOf(x)]):fetch(fileOf(x)).then(r=>{if(!r.ok)throw 0;return r.text()})).then(t=>{$('#r-vs').innerHTML=md(t)}).catch(()=>{$('#r-vs').innerHTML='<p class="muted">This writeup could not be loaded.</p>'})}}
+    if(d){if(!d.dataset.sure){d.dataset.sure=1;d.textContent='Tap again';setTimeout(()=>{delete d.dataset.sure;d.textContent='Delete'},3000);return}
+      const id=d.dataset.del;record=record.filter(r=>r.id!==id);LS.set('record',record);if(db)db.doc('fights/'+id).delete().catch(()=>{});renderRecord();renderScore();}};}
+$('#r-vclose').onclick=()=>$('#r-view').classList.add('hide');
+$('#m-add').onclick=async()=>{const e={num:+$('#m-num').value||Math.max(0,...record.map(x=>+x.num||0))+1,name:$('#m-name').value.trim()||'Draft',arena:$('#m-arena').value.trim(),winner:$('#m-win').value,survivors:$('#m-surv').value.trim(),at:Date.now()};
+  e.id='d'+e.num+'-'+Date.now().toString(36);record.push(e);await saveEntry(e);renderRecord();renderScore();['num','name','arena','surv'].forEach(k=>$('#m-'+k).value='');};
+$('#x-copy').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify({kind:'battle-sim-series',v:1,record},null,0));$('#x-msg').innerHTML='<div class="msg ok">Copied.</div>'}catch(e){$('#x-text').value=JSON.stringify({kind:'battle-sim-series',v:1,record});$('#x-msg').innerHTML='<div class="msg ok">Copying was blocked, so the text is in the box above. Select it and copy it.</div>'}};
+async function importSeries(t){let o;try{o=JSON.parse(t)}catch(e){$('#x-msg').innerHTML='<div class="msg err">That text is not a copied series.</div>';return}
+  const rows=Array.isArray(o)?o:(o&&o.record)||[];let k=0;
+  for(const r of rows){if(!r||typeof r!=='object'||!r.name)continue;const e={id:String(r.id||('d'+(r.num||0)+'-'+Date.now().toString(36)+k)).replace(/[^A-Za-z0-9_-]/g,'').slice(0,60),num:+r.num||0,name:String(r.name).slice(0,200),arena:String(r.arena||'').slice(0,300),winner:['A','B','Tie','Draw'].includes(r.winner)?r.winner:'Tie',survivors:String(r.survivors||'').slice(0,500),at:+r.at||Date.now()};
+    if(r.writeup)e.writeup=String(r.writeup).slice(0,200000);if(r.teamA)e.teamA=String(r.teamA).slice(0,1000);if(r.teamB)e.teamB=String(r.teamB).slice(0,1000);
+    record=record.filter(x=>x.id!==e.id);record.push(e);await saveEntry(e);k++}
+  renderRecord();renderScore();$('#x-msg').innerHTML=`<div class="msg ok">Imported ${k} draft${k===1?'':'s'}.</div>`}
+$('#x-paste').onclick=()=>importSeries($('#x-text').value);
+$('#x-file').onchange=async e=>{const f=e.target.files[0];if(f)importSeries(await f.text())};
+async function saveEntry(e){LS.set('record',record);if(db){try{await db.doc('fights/'+e.id).set(e)}catch(x){}}}
+
+/* ---------- boot ---------- */
+
+renderScore();renderDraft();route();
+(async()=>{
+  try{const c=window.claude;if(c&&c.use){
+    c.use('sample').then(s=>{sample=s;if(!s){$('#p-look').textContent='Look up stats (unavailable)';}renderFight();spriteStatus()}).catch(()=>{});
+    c.use('desktop').then(async dk=>{if(!dk||!dk.install)return;const b=$('#inst');
+      const st=await dk.install.state().catch(()=>null);
+      if(st==='available'){b.classList.remove('hide');b.onclick=async()=>{try{await dk.install.request();b.textContent='Installed';b.disabled=true}catch(e){b.textContent='Install was cancelled'}}}
+      else if(st==='installed'&&dk.install.open&&!dk.fs){b.textContent='Open desktop app';b.classList.remove('hide');b.onclick=()=>dk.install.open()}}).catch(()=>{});
+    const d=await c.use('db');
+    if(d){db=d;
+      const timer=setTimeout(()=>{},10000);
+      try{const snap=await db.collection('fights').get();clearTimeout(timer);
+        const rows=snap.docs.map(s=>s.data());
+        if(rows.length){record=rows.map(x=>({...x}));recordFromDb=true;LS.set('record',record)}
+        else if(!snap.metadata||snap.metadata.fromCache===false){recordFromDb=true}
+        const cur=await db.doc('state/current').get();
+        if(cur.exists){const v=cur.data();try{const d2=JSON.parse(v.draft),f2=JSON.parse(v.fight);if(d2){draft=d2;fightRes=f2;LS.set('draft',draft);LS.set('fight',fightRes)}}catch(e){}}
+        // corrections Claude queues from your comments (find and replace in the story, pick notes and saved writeups)
+        const ed=await db.doc('state/edits').get();
+        if(ed.exists){const list=(ed.data().list)||[];let changed=false;
+          const rep=(t,e)=>typeof t==='string'&&e.find&&t.includes(e.find)?(changed=true,t.split(e.find).join(e.replace||'')):t;
+          for(const e of list){if(fightRes)fightRes.story=rep(fightRes.story,e);
+            if(draft)draft.picks.forEach(p=>{p.traits=rep(p.traits,e)});
+            for(const r of record){const nw=rep(r.writeup,e);if(nw!==r.writeup){r.writeup=nw;saveEntry(r)}}}
+          if(changed)saveDraft();
+          try{await db.doc('state/edits').delete()}catch(e){}}
+      }catch(e){clearTimeout(timer)}
+      renderScore();renderDraft();route();
+      // live sync: picks, fights and results made on another device show up here
+      try{const cd=db.doc('state/current');if(typeof cd.onSnapshot==='function')cd.onSnapshot(sn=>{if(!sn||!sn.exists)return;const v=sn.data();if(!v||!v.at||v.at<=myLastWrite||v.at===W.liveAt)return;W.liveAt=v.at;
+          try{const d2=JSON.parse(v.draft),f2=JSON.parse(v.fight);draft=d2;fightRes=f2;LS.set('draft',draft);LS.set('fight',fightRes);renderDraft();renderFight()}catch(e){}});
+        const fc=db.collection('fights');if(typeof fc.onSnapshot==='function')fc.onSnapshot(q=>{if(!q||!q.docs)return;if(q.metadata&&q.metadata.fromCache&&!q.docs.length)return;record=q.docs.map(x=>({...x.data()}));recordFromDb=true;LS.set('record',record);renderScore();if(location.hash==='#record')renderRecord()})}catch(e){}}
+  }}catch(e){}
+})();
+}
+</script>
+</body>
+</html>
