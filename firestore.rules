@@ -5,7 +5,7 @@ service cloud.firestore {
     // Anyone who knows a code can read and write that series. Nobody can list which codes exist.
     match /series/{code}/{coll}/{doc} {
       allow read, write: if code.matches('^[A-Z0-9]{12,20}$')
-                         && coll in ['fights', 'state'];
+                         && coll in ['fights', 'state', 'reports', 'requests'];
     }
   }
 }

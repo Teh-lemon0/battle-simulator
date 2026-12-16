@@ -7,7 +7,8 @@ A draft battle simulator you can run with friends in the browser.
 - Combat scoring (last team standing) or food scoring (most eaten and most enjoyed)
 - A SNES-style pixel battle replay of every fight
 - Series codes: start a series, share the code or invite link, and everyone with it sees the same drafts and record live
-- Bring your own AI: stat lookups, sprites and stories show a prompt to copy into any AI chat, then you paste the answer back
+- Bring your own AI: stat lookups, sprites and stories show a prompt to copy into any AI chat, then you paste the answer back. Or open AI settings and paste an Anthropic API key (kept in the browser) so the app asks the AI for you
+- Optional edit reports: people can opt in to share what they change in the AI's stat blocks (no names), and AI settings has a button to copy them for an AI to summarize
 
 No accounts and no names are stored, only the drafts in each series.
 
