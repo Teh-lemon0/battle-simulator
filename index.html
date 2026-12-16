@@ -157,9 +157,9 @@ window.WEB_MODE=true;
   sample.limits=async()=>({});
 
   /* edit reports: what people changed in the AI's stats (opt-in, no names) */
-  window.bsReport=async(ai,fin)=>{if(ls.get('bs:share')!=='1'||!dbA)return;const ch={};
+  window.bsReport=async(ai,fin,note)=>{if(ls.get('bs:share')!=='1'||!dbA)return;const ch={};
     ['name','universe','size','str','int','agi','spd','con','armor','lives','dayMod','nightMod','aggression','traits','homes'].forEach(k=>{if(JSON.stringify(ai[k])!==JSON.stringify(fin[k]))ch[k]={ai:ai[k]??null,final:fin[k]??null}});
-    try{await dbA.doc('reports/r'+Date.now().toString(36)+Math.floor(Math.random()*1e4)).set({pick:ai.name,t:Date.now(),changed:Object.keys(ch).length,changes:ch})}catch(e){}};
+    try{await dbA.doc('reports/r'+Date.now().toString(36)+Math.floor(Math.random()*1e4)).set({pick:ai.name,note:String(note||'').slice(0,500),t:Date.now(),changed:Object.keys(ch).length,changes:ch})}catch(e){}};
   function aiSettings(){const d=document.createElement('div');d.id='relay';
     d.innerHTML=`<div class="card"><h2>AI settings</h2>
       <p class="muted">Optional. Paste an Anthropic API key and the app asks the AI for you, with no copying and pasting. The key stays in this browser and is sent only to Anthropic. Lookups use a small, cheap model. Leave it empty to keep copy and paste.</p>
@@ -490,6 +490,7 @@ function showForm(p){pending=p;const f=$('#p-form');f.classList.remove('hide');
    <label>Night ±<input id="e-night" type="number" step="0.5" value="${+p.nightMod}"></label>
    <label title="Chance it starts a fight each phase">Aggression %<input id="e-agg" type="number" min="0" max="100" value="${Math.round(p.aggression*100)}"></label></div>
    <label style="margin-top:10px">Traits and canon notes<textarea id="e-traits">${esc(p.traits)}</textarea></label>
+   <label style="margin-top:10px">Note for the app developer (optional, only sent if you opted in under AI settings)<textarea id="e-note" rows="2" placeholder="e.g. the AI made this too strong because…"></textarea></label>
    <label style="margin-top:10px">Specials, one per line as: name | chance % | trigger (phase, losing, death) | effect (boost N, revive, escape, flavor)
      <textarea id="e-spec">${esc((p.specials||[]).map(s=>`${s.name} | ${Math.round(s.chance*100)} | ${s.trigger} | ${s.effect}${s.effect==='boost'?' '+s.value:''}${s.once?' | once':''}`).join('\n'))}</textarea></label>
    ${p.why?`<p class="muted"><b>Why these stats:</b> ${esc(p.why)}</p>`:''}
@@ -519,7 +520,7 @@ function confirmPick(){const p=readForm(),order=snake(draft.n,draft.first),team=
   if(slot===-2)return err('Pick a size for this one.');
   if(slot<0){const open=slotsFor().filter((s,i)=>!teamPicks(team).some(x=>x.slot===i));
     return err(`${p.name} is ${p.size}, and Team ${team} only has ${open.join(', ')} left. Slots are caps, so a bigger animal can't fill a smaller slot.`)}
-  if(p._ai){if(window.bsReport)window.bsReport(p._ai,p);delete p._ai}
+  if(p._ai){if(window.bsReport)window.bsReport(p._ai,p,($('#e-note')||{}).value);delete p._ai}
   p.team=team;p.slot=slot;p.id='f'+Date.now().toString(36)+Math.floor(rnd()*1e4);
   draft.picks.push(p);fightRes=null;pending=null;$('#p-form').classList.add('hide');$('#p-name').value='';$('#p-msg').innerHTML='';
   saveDraft();renderDraft();if(!window.WEB_MODE)queueSprite(p);}
