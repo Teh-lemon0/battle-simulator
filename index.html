@@ -348,7 +348,7 @@ window.WEB_MODE=true;
       <li>Fighters act fastest first. Each one rolls whether it attacks this phase (smart fighters back off from bad matchups), then picks a target. Smart fighters pick favorable targets; low-INT fighters pick almost at random.</li>
       <li>Teammates who aren't fighting roll to jump in when a teammate is losing (20% + 3% per INT point).</li>
       <li>Each clash is rolled on combat rating cubed, summed per side, so an 8 beats a 4 about 89% of the time. Close fights (30 to 70%) first roll 25% to be a drawn-out exchange where nobody falls.</li>
-      <li>On the losing side the weakest fighter is most likely to fall. They roll to escape: 35% + 10% per SPD point over the fastest enemy, 80% if they're far weaker (less than half the winner's rating), clamped to 5–95%. An escape costs a wound.</li>
+      <li>On the losing side the weakest fighter is most likely to fall. They roll to escape. The base chance depends on the mismatch: 35% when evenly matched, rising steadily to 80% at half the winner's rating or weaker (so outclassed fighters are let go or slip away more often). Speed then adds 10% per SPD point over the fastest enemy, or takes 10% per point under, clamped to 5–95%. An escape costs a wound.</li>
       <li>Winners each roll to be wounded (25%, lower with high CON).</li>
       <li>Specials (like a resurrection or a one-time power-up) roll at their own odds.</li>
       <li>If both teams still stand after the last phase, the team whose survivors have the highest overall stats wins (STR after wounds + INT + AGI + SPD + CON, added up).</li>
@@ -372,7 +372,7 @@ const STATS=[
  ['str','STR','Strength','Raw fighting power. The base of the combat rating; fights are rolled on rating cubed.'],
  ['int','INT','Intelligence','Decisions and tactics: who to target, when to back off a bad matchup, when to help a teammate. Never makes a fighter hit harder.'],
  ['agi','AGI','Agility','Reflexes, precision and evasion. Adds up to ±1.5 to the combat rating (0.3 per point away from 5).'],
- ['spd','SPD','Speed','Acts first each phase, and every point over the fastest enemy adds 10% to escape a lost fight.'],
+ ['spd','SPD','Speed','Acts first each phase, and every point over the fastest enemy adds 10% to escape a lost fight (every point under takes 10% off).'],
  ['con','CON','Constitution','Toughness and stamina. High CON shrinks wound penalties and the chance of getting hurt; CON under 4 tires after phase 3.']
 ];
 $('#statrules').innerHTML=STATS.map(s=>`<tr><td><b>${s[1]}</b> ${s[2]}</td><td>${s[3]}</td></tr>`).join('');
@@ -628,7 +628,8 @@ function simulate(roster,opts){
       // who falls: weakest most likely
       const faller=L.length>1?pickRow(P,`${label}: who on the losing side falls`,L,L.map(m=>1/Math.pow(rating(m,phase),2))):L[0];
       const topW=Math.max(...W.map(m=>rating(m,phase))),fastW=Math.max(...W.map(m=>m.spd));
-      let esc=rating(faller,phase)<topW/2?opts.farWeak:opts.escBase+opts.escSpd*(faller.spd-fastW);esc=clamp(esc,0.05,0.95);
+      const escR=clamp(rating(faller,phase)/Math.max(topW,0.1),0,1),escB=Math.min(opts.farWeak,opts.escBase+(opts.farWeak-opts.escBase)*2*(1-escR));
+      let esc=clamp(escB+opts.escSpd*(faller.spd-fastW),0.05,0.95);
       let fate;
       const escSpec=(faller.specials||[]).find(s=>s.effect==='escape'&&(s.trigger==='losing'||s.trigger==='death')&&!(s.once&&faller.usedOnce[s.name]));
       if(rollRow(P,`${faller.name} escapes`,esc)){fate='escapes, wounded';ev.faller=faller.name;ev.fate='escape';wound(faller,'escaped a lost fight',phase)}
@@ -813,7 +814,7 @@ $('#f-write').onclick=async()=>{if(!sample||!fightRes)return;const b=$('#f-write
 
 function writeupMd(){const r=fightRes;const tbl=['| # | Roll | Odds | Rolled | Result |','|---|---|---|---|---|',...r.rows.map(x=>`|${x.n}|${x.ph}: ${x.label}|${x.odds}|${x.rolled}|${x.res}|`)].join('\n');
   const head=r.story||`# ${draft.name}\n\n(Story not written yet.)\n\n${rosterText()}`;
-  return `${head}\n\n---\n\n## Roll table\n\n${r.mode==='food'?`Food mode: each bite he picks a dish weighted by appeal cubed (taste + presentation, minus cooling for dishes with low heartiness; the dish he just ate is less tempting). Bite size scales with hunger and how easy the dish is to eat; enjoyment is rolled around the dish's appeal plus a hunger bonus (he enjoys everything more when starving). Team score = amount eaten × enjoyment.\n\n| Dish | Team | Eaten | Enjoyment | Score |\n|---|---|---|---|---|\n${r.board.map(b=>`|${b.name}|${b.team}|${b.eaten}%|${b.joy}|${b.score}|`).join('\n')}\n\n`:''}${r.mode==='food'?'':`Fight odds use combat rating cubed (STR + 0.3×(AGI−5) − wounds, adjusted by CON, time of day, home arena and specials). Escapes are 35% + 10% per speed point over the fastest enemy, 80% when far weaker. Winners are wounded 25% of the time (scaled by CON). Wormholes are 35% per phase from phase 2.`}${r.reruns?`\n\n**Re-roll note:** this is re-roll #${r.reruns}; only this run counts.`:''}\n\n${tbl}\n\n${r.skipped.length?'**Skipped:** '+r.skipped.join(' ')+'\n\n':''}${r.tiebreak?r.tiebreak+'\n\n':''}**Series record: Team A ${tally().A}, Team B ${tally().B}${tally().T?', '+tally().T+(tally().T>1?' ties':' tie'):''}.**`}
+  return `${head}\n\n---\n\n## Roll table\n\n${r.mode==='food'?`Food mode: each bite he picks a dish weighted by appeal cubed (taste + presentation, minus cooling for dishes with low heartiness; the dish he just ate is less tempting). Bite size scales with hunger and how easy the dish is to eat; enjoyment is rolled around the dish's appeal plus a hunger bonus (he enjoys everything more when starving). Team score = amount eaten × enjoyment.\n\n| Dish | Team | Eaten | Enjoyment | Score |\n|---|---|---|---|---|\n${r.board.map(b=>`|${b.name}|${b.team}|${b.eaten}%|${b.joy}|${b.score}|`).join('\n')}\n\n`:''}${r.mode==='food'?'':`Fight odds use combat rating cubed (STR + 0.3×(AGI−5) − wounds, adjusted by CON, time of day, home arena and specials). Escapes have a base of 35% when evenly matched, rising to 80% at half the winner's rating or weaker, then ±10% per speed point versus the fastest enemy. Winners are wounded 25% of the time (scaled by CON). Wormholes are 35% per phase from phase 2.`}${r.reruns?`\n\n**Re-roll note:** this is re-roll #${r.reruns}; only this run counts.`:''}\n\n${tbl}\n\n${r.skipped.length?'**Skipped:** '+r.skipped.join(' ')+'\n\n':''}${r.tiebreak?r.tiebreak+'\n\n':''}**Series record: Team A ${tally().A}, Team B ${tally().B}${tally().T?', '+tally().T+(tally().T>1?' ties':' tie'):''}.**`}
 $('#f-copy').onclick=async()=>{try{await navigator.clipboard.writeText(sample||fightRes.story?writeupMd():storyPrompt()+'\n\n'+writeupMd());$('#f-msg').innerHTML='<div class="msg ok">Copied. Paste it into a project thread or a note.</div>'}catch(e){$('#f-msg').innerHTML='<div class="msg err">Your browser blocked copying here.</div>'}};
 $('#f-save').onclick=async()=>{if(!fightRes||fightRes.saved)return;
   const num=Math.max(0,...record.map(x=>+x.num||0))+1;
