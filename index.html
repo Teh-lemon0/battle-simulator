@@ -135,7 +135,22 @@ window.WEB_MODE=true;
     const j=await r.json(),t=(j.content||[]).map(b=>b.text||'').join('');
     if(kind==='json'){const m=t.match(/\{[\s\S]*\}/);return JSON.parse(m?m[0]:t)}
     return t.replace(/^```[a-z]*\n?|```$/g,'')}
-  function relayOnce(prompt,kind){return keyGet()?askKey(prompt,kind).catch(()=>relayManual(prompt,kind)):relayManual(prompt,kind)}
+  const connOn=()=>!!(window.CONNECTOR_URL&&ls.get('bs:conn')==='1'&&dbA);
+  const parseAns=(t,kind)=>{t=String(t||'').trim();if(kind==='json'){const m=t.match(/\{[\s\S]*\}/);return JSON.parse(m?m[0]:t)}return t.replace(/^```[a-z]*\n?|```$/g,'')};
+  /* connector mode: post the request, the user's own AI answers it through the connector */
+  function relayConn(prompt,kind){return new Promise((res,rej)=>{
+    const id='q'+Date.now().toString(36)+Math.floor(Math.random()*1e4),ref=dbA.doc('requests/'+id);
+    const d=document.createElement('div');d.id='relay';let off=()=>{},closed=false;
+    d.innerHTML=`<div class="card"><h2>Waiting for your AI</h2><p class="muted">In your AI assistant, say: <b>Answer my Battle Simulator requests</b>. This page continues by itself once it answers.</p>
+      <div class="row" style="margin-top:10px"><button class="mn">Use copy and paste instead</button><button class="no">Cancel</button></div></div>`;
+    document.body.appendChild(d);
+    const done=()=>{closed=true;off();d.remove();try{ref.delete().catch(()=>{})}catch(e){}};
+    d.querySelector('.no').onclick=()=>{done();rej({code:'cancelled'})};
+    d.querySelector('.mn').onclick=()=>{done();relayManual(prompt,kind).then(res,rej)};
+    ref.set({prompt,kind,status:'pending',t:Date.now()}).then(()=>{if(closed)return;off=ref.onSnapshot(sn=>{const v=sn.exists&&sn.data();
+      if(v&&v.status==='answered'&&!closed){let a;try{a=parseAns(v.answer,kind)}catch(e){done();return relayManual(prompt,kind).then(res,rej)}done();res(a)}})})
+      .catch(()=>{if(closed)return;done();relayManual(prompt,kind).then(res,rej)})})}
+  function relayOnce(prompt,kind){return keyGet()?askKey(prompt,kind).catch(()=>relayManual(prompt,kind)):connOn()?relayConn(prompt,kind):relayManual(prompt,kind)}
   function relayManual(prompt,kind){return new Promise((res,rej)=>{
     const d=document.createElement('div');d.id='relay';
     d.innerHTML=`<div class="card"><h2>${kind==='json'?'Ask your AI':'Ask your AI for the story'}</h2>
@@ -165,9 +180,13 @@ window.WEB_MODE=true;
       <p class="muted">Optional. Paste an Anthropic API key and the app asks the AI for you, with no copying and pasting. The key stays in this browser and is sent only to Anthropic. Lookups use a small, cheap model. Leave it empty to keep copy and paste.</p>
       <label>Anthropic API key<input class="k" type="password" autocomplete="off" placeholder="${keyGet()?'A key is saved. Paste a new one to replace it.':'sk-ant-…'}"></label>
       <label class="row" style="gap:8px;margin-top:10px"><input class="sh" type="checkbox" style="width:auto"> Share what I change in the AI's stats (no names) to help improve the app</label>
+      ${window.CONNECTOR_URL?`<label class="row" style="gap:8px;margin-top:10px"><input class="cn" type="checkbox" style="width:auto"> Let my AI assistant answer through the connector (no key needed)</label>
+      <p class="muted">Add this link once as a custom connector in your AI assistant (it is specific to this series): <code class="cu" style="word-break:break-all"></code> <button class="cc">Copy link</button></p>`:''}
       <div class="row" style="margin-top:10px"><button class="pri sv">Save</button><button class="rm">Remove key</button><button class="rp2">Copy edit reports</button><button class="no x">Close</button></div><div class="em"></div></div>`;
     document.body.appendChild(d);const $$=s=>d.querySelector(s);$$('.sh').checked=ls.get('bs:share')==='1';
-    $$('.sv').onclick=()=>{const k=$$('.k').value.trim();if(k)ls.set('bs:aikey',k);ls.set('bs:share',$$('.sh').checked?'1':'0');d.remove()};
+    if(window.CONNECTOR_URL){const u=window.CONNECTOR_URL.replace(/\/$/,'')+'/mcp/'+code;$$('.cn').checked=ls.get('bs:conn')==='1';$$('.cu').textContent=u;
+      $$('.cc').onclick=async()=>{try{await navigator.clipboard.writeText(u);$$('.em').innerHTML='<div class="msg ok">Link copied.</div>'}catch(e){$$('.em').innerHTML='<div class="msg err">Select the link and copy it.</div>'}}}
+    $$('.sv').onclick=()=>{const k=$$('.k').value.trim();if(k)ls.set('bs:aikey',k);ls.set('bs:share',$$('.sh').checked?'1':'0');if($$('.cn'))ls.set('bs:conn',$$('.cn').checked?'1':'0');d.remove()};
     $$('.rm').onclick=()=>{try{localStorage.removeItem('bs:aikey')}catch(e){}$$('.em').innerHTML='<div class="msg ok">Key removed.</div>'};
     $$('.x').onclick=()=>d.remove();
     $$('.rp2').onclick=async()=>{if(!dbA){$$('.em').innerHTML='<div class="msg err">Reports need the series sync to be connected.</div>';return}
