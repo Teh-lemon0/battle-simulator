@@ -8,4 +8,4 @@ window.FIREBASE_CONFIG = {
   appId: "1:1028662497876:web:2dffe9520a3d892a7a13c1"
 };
 // Set this to your deployed connector worker URL (see connector/README.md). Leave empty to hide the connector option.
-window.CONNECTOR_URL = '';
+window.CONNECTOR_URL = 'https://battle-sim.imallama400.workers.dev';
