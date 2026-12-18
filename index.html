@@ -151,6 +151,7 @@ window.WEB_MODE=true;
     ref.set({prompt,kind,status:'pending',t:Date.now()}).then(()=>{if(closed)return;off=ref.onSnapshot(sn=>{const v=sn.exists&&sn.data();
       if(v&&v.status==='answered'&&!closed){let a;try{a=parseAns(v.answer,kind)}catch(e){done();return relayManual(prompt,kind).then(res,rej)}done();res(a)}})})
       .catch(()=>{if(closed)return;done();relayManual(prompt,kind).then(res,rej)})})}
+  window.bsAuto=()=>!!(keyGet()||connOn());
   function relayOnce(prompt,kind){return keyGet()?askKey(prompt,kind).catch(()=>relayManual(prompt,kind)):connOn()?relayConn(prompt,kind):relayManual(prompt,kind)}
   function relayManual(prompt,kind){return new Promise((res,rej)=>{
     const d=document.createElement('div');d.id='relay';
@@ -174,7 +175,7 @@ window.WEB_MODE=true;
 
   /* edit reports: what people changed in the AI's stats (opt-in, no names) */
   window.bsReport=async(ai,fin,note)=>{if(ls.get('bs:share')!=='1'||!dbA)return;const ch={};
-    ['name','universe','size','str','int','agi','spd','con','armor','lives','dayMod','nightMod','aggression','traits','homes'].forEach(k=>{if(JSON.stringify(ai[k])!==JSON.stringify(fin[k]))ch[k]={ai:ai[k]??null,final:fin[k]??null}});
+    ['name','universe','size','str','int','agi','spd','con','vit','armor','lives','dayMod','nightMod','aggression','traits','homes'].forEach(k=>{if(JSON.stringify(ai[k])!==JSON.stringify(fin[k]))ch[k]={ai:ai[k]??null,final:fin[k]??null}});
     try{await dbA.doc('reports/r'+Date.now().toString(36)+Math.floor(Math.random()*1e4)).set({pick:ai.name,note:String(note||'').slice(0,500),t:Date.now(),changed:Object.keys(ch).length,changes:ch})}catch(e){}};
   function aiSettings(){const d=document.createElement('div');d.id='relay';
     d.innerHTML=`<div class="card"><h2>AI settings</h2>
@@ -425,7 +426,8 @@ const STATS=[
  ['int','INT','Intelligence','Decisions and tactics: who to target, when to back off a bad matchup, when to help a teammate. Never makes a fighter hit harder.'],
  ['agi','AGI','Agility','Reflexes, precision and evasion. Adds up to ±1.5 to the combat rating (0.3 per point away from 5).'],
  ['spd','SPD','Speed','Acts first each phase, and every point over the fastest enemy adds 10% to escape a lost fight (every point under takes 10% off).'],
- ['con','CON','Constitution','Toughness and stamina. High CON shrinks wound penalties and the chance of getting hurt; CON under 4 tires after phase 3.']
+ ['con','CON','Constitution','Physical durability, armor, mental toughness and resistance to ailments (poison, disease, mind control). High CON shrinks wound penalties and the chance of getting hurt.'],
+ ['vit','VIT','Vitality','Health regeneration and lives. Each phase a wounded fighter has a chance to heal a wound: 0% at VIT 2 or less, about 7% more per point, up to 60%. Extra lives come with high VIT. VIT under 4 tires after phase 3.']
 ];
 $('#statrules').innerHTML=STATS.map(s=>`<tr><td><b>${s[1]}</b> ${s[2]}</td><td>${s[3]}</td></tr>`).join('');
 
@@ -498,7 +500,7 @@ function renderDraft(){
 
 /* ----- pick form ----- */
 let pending=null;
-function blankPick(name){return{name,version:'',universe:'',tier:-1,size:draft.size?'medium':'',str:5,int:5,agi:5,spd:5,con:5,armor:1,lives:1,dayMod:0,nightMod:0,homes:[],aggression:0.8,traits:'',specials:[],why:''}}
+function blankPick(name){return{name,version:'',universe:'',tier:-1,size:draft.size?'medium':'',str:5,int:5,agi:5,spd:5,con:5,vit:5,armor:1,lives:1,dayMod:0,nightMod:0,homes:[],aggression:0.8,traits:'',specials:[],why:''}}
 function showForm(p){pending=p;const f=$('#p-form');f.classList.remove('hide');
   f.innerHTML=`<div id="e-sp" style="float:right;margin:0 0 8px 12px;text-align:center"></div><div class="grid">
    <label>Name (prime version)<input id="e-name" value="${esc(p.name)}"></label>
@@ -575,7 +577,8 @@ STR = raw fighting power (main combat weight; fights are rolled on rating cubed)
 INT = tactics and decisions only (target choice, retreating, helping allies).
 AGI = reflexes, precision, evasion.
 SPD = movement speed (acts first, escapes).
-CON = toughness, stamina, endurance (resists wounds, low CON tires in long fights).
+CON = constitution: physical durability, armor, mental toughness, resistance to ailments (poison, disease, mind control). Shrinks wound penalties and the chance of being hurt.
+VIT = vitality: health regeneration and life force (heals wounds between phases, low VIT tires in long fights). Regenerators, healing factors and undead high; frail or slow-healing creatures low. Extra lives (the lives field) belong with high VIT.
 armor = defensive multiplier 1.0-1.5 for hide, shell, plate armor, barriers.
 lives = 1 normally; 2-3 for armies, factions, or canon revives (Guardian's Ghost, the Lamb's Red Crown).
 dayMod/nightMod = rating bonus or penalty by time of day (vampires weak in sunlight, nocturnal hunters +0.5 at night, day raptors that roost at night get a big night penalty).
@@ -587,6 +590,7 @@ STR = taste and enticement (the main weight on what he picks and how much he enj
 AGI = presentation and smell.
 SPD = how easy and quick it is to eat (finger food high, a whole coconut low).
 CON = heartiness: how filling it is and how well it holds up as it sits (cools, wilts, melts).
+VIT = 0.
 INT = 0. aggression = 0. armor = 1. lives = 1.
 dayMod/nightMod = small bonus when it fits the time (breakfast foods +0.5 in the day, dinner foods +0.5 at night).
 homes = settings it fits (diner, kitchen table, beach, cafe).
@@ -595,7 +599,7 @@ $('#p-look').onclick=async()=>{const n=$('#p-name').value.trim();if(!n)return er
   if(!sample){$('#p-msg').innerHTML=`<div class="msg err">Fill in the stats by hand.</div>`;showForm(blankPick(n));return}
   const btn=$('#p-look');btn.disabled=true;btn.textContent='Looking up…';$('#p-msg').innerHTML='<p class="muted">Waiting for the AI\'s stats…</p>';
   const spriteP=autoSprites()?drawSprite({name:n,version:'prime version',universe:'',traits:''}).catch(()=>null):Promise.resolve(null);
-  const others=draft.picks.map(p=>`${p.name} (Team ${p.team}${p.universe?', '+p.universe:''}): STR ${p.str} INT ${p.int} AGI ${p.agi} SPD ${p.spd} CON ${p.con}`).join('\n')||'none yet';
+  const others=draft.picks.map(p=>`${p.name} (Team ${p.team}${p.universe?', '+p.universe:''}): STR ${p.str} INT ${p.int} AGI ${p.agi} SPD ${p.spd} CON ${p.con}, VIT ${p.vit??5}`).join('\n')||'none yet';
   const prompt=`You assign fight stats for a draft battle simulator. Draft: "${draft.name}". Format: ${draft.fmt}. ${draft.size?'Size slots: very small <5 lb, small 5-50 lb, medium 50-500 lb, large 500+ lb (adult body weight; a swarm is sized by one individual).':''}
 Draft rules: ${draft.extra||'standard'}. Each universe once: ${draft.uni}.${draft.uni&&draft.picks.some(x=>x.universe)?' Universes already used: '+[...new Set(draft.picks.map(x=>x.universe).filter(Boolean))].join(', ')+'. If the new pick is from one of these, reuse that exact label so the app can catch the repeat.':''}
 Power tier (integer, the biggest thing they can do at their canon prime, judged by feats not hype): ${TIERS.map((t,i)=>i+'='+t).join(', ')}.${capOf(draft)>=0?' This draft caps picks at tier '+capOf(draft)+' ('+TIERS[capOf(draft)]+'); rate honestly even if the pick is above the cap, the app will refuse it.':''}
@@ -606,7 +610,7 @@ Already drafted:
 ${others}
 
 The new pick is: "${n}".
-Return JSON only: {"name": "short display name with version in parentheses if it matters", "version": "which prime version", "universe": "the franchise as one short common label ('Marvel', 'Star Wars', 'Dragon Ball'; never 'Marvel Cinematic Universe' or 'Marvel Comics'), or for animals a broad group like 'Big cats'", "tier": n, "size": ${draft.size?'"very small|small|medium|large"':'null'}, "str":n,"int":n,"agi":n,"spd":n,"con":n,"armor":n,"lives":n,"dayMod":n,"nightMod":n,"aggression":n,"homes":["2-3 home arenas/habitats as short place names"],"traits":"2-3 sentences of combat-relevant canon traits and weaknesses","specials":[...],"why":"one or two sentences on how you allocated the stats"}`;
+Return JSON only: {"name": "short display name with version in parentheses if it matters", "version": "which prime version", "universe": "the franchise as one short common label ('Marvel', 'Star Wars', 'Dragon Ball'; never 'Marvel Cinematic Universe' or 'Marvel Comics'), or for animals a broad group like 'Big cats'", "tier": n, "size": ${draft.size?'"very small|small|medium|large"':'null'}, "str":n,"int":n,"agi":n,"spd":n,"con":n,"vit":n,"armor":n,"lives":n,"dayMod":n,"nightMod":n,"aggression":n,"homes":["2-3 home arenas/habitats as short place names"],"traits":"2-3 sentences of combat-relevant canon traits and weaknesses","specials":[...],"why":"one or two sentences on how you allocated the stats"}`;
   try{const r=await sample.json(prompt,{modelTier:'default'});
     const p=Object.assign(blankPick(n),r||{});if(!Array.isArray(p.specials))p.specials=[];if(!Array.isArray(p.homes))p.homes=[];
     p.specials=p.specials.filter(s=>s&&s.name).map(s=>({name:String(s.name),chance:clamp(+s.chance||0,0,1),trigger:['phase','losing','death'].includes(s.trigger)?s.trigger:'phase',effect:['boost','revive','escape','flavor'].includes(s.effect)?s.effect:'flavor',value:+s.value||1,once:!!s.once}));
@@ -640,7 +644,8 @@ function simulate(roster,opts){
   events.push({ph:0,t:`Arena: ${arena}. ${night?'Night':'Day'}.`,start:arena,night});
   const home=f=>(f.homes||[]).some(h=>norm(arena).includes(norm(h))||norm(h).includes(norm(arena)));
   const woundPen=f=>opts.wound*(1.5-clamp(f.con,0,10)/10);
-  const fatigue=(f,ph)=>f.con<4&&ph>3?0.25*(4-f.con)*(ph-3):0;
+  const vitOf=f=>f.vit==null||isNaN(+f.vit)?5:clamp(+f.vit,0,10);
+  const fatigue=(f,ph)=>vitOf(f)<4&&ph>3?0.25*(4-vitOf(f))*(ph-3):0;
   const rating=(f,ph)=>Math.max(0.2,f.str+0.3*(f.agi-5)-f.wounds*woundPen(f)+(night?f.nightMod:f.dayMod)+(home(f)?0.5:0)+f.boost-fatigue(f,ph));
   const alive=t=>F.filter(f=>f.alive&&(!t||f.team===t));
   const other=t=>t==='A'?'B':'A';
@@ -652,6 +657,8 @@ function simulate(roster,opts){
     if(phase>=2){if(rollRow(P,'Wormhole to another world',0.35)){const rest=pool.filter(a=>a!==arena);
       if(rest.length){arena=pickRow(P,'New arena',rest,rest.map(arenaW));events.push({ph:phase,t:`WORMHOLE: the arena shifts to ${arena}.`,worm:arena})}else skipped.push(`${P} wormhole hit but there was no other arena in the pool.`)}}
     F.forEach(f=>f.boost=0);
+    // regeneration: wounded fighters may heal a wound, by vitality
+    if(phase>=2)for(const f of alive()){const rc=clamp((vitOf(f)-2)*0.07,0,0.6);if(f.wounds>0&&rc>0&&rollRow(P,`${f.name} regenerates a wound (VIT ${r2(vitOf(f))})`,rc)){f.wounds--;events.push({ph:phase,t:`${f.name} regenerates a wound (vitality).`,regen:f.name})}}
     // phase specials
     for(const f of alive())for(const s of f.specials||[])if(s.trigger==='phase'&&s.effect!=='revive'){
       if(s.once&&f.usedOnce[s.name]){continue}
@@ -717,15 +724,15 @@ function simulate(roster,opts){
       for(const m of W)if(rollRow(P,`${m.name} wounded in the win`,clamp(opts.winWound*(1.5-m.con/10),0.03,0.6)))wound(m,'took damage winning',phase);
       if(!alive('A').length||!alive('B').length)break;}
     // low-CON fatigue note
-    for(const f of alive())if(fatigue(f,phase+1)>0&&fatigue(f,phase)===0)events.push({ph:phase,t:`${f.name} is starting to tire (low constitution).`});
+    for(const f of alive())if(fatigue(f,phase+1)>0&&fatigue(f,phase)===0)events.push({ph:phase,t:`${f.name} is starting to tire (low vitality).`});
     if(!alive('A').length||!alive('B').length)break;
   }
   const la=alive('A'),lb=alive('B');
   if(la.length&&!lb.length)winner='A';else if(lb.length&&!la.length)winner='B';
   else if(!la.length&&!lb.length){winner=null;tiebreak='Both teams were wiped out in the same exchange: a draw.'}
-  else{const tot=f=>Math.max(0,f.str-f.wounds*woundPen(f))+f.int+f.agi+f.spd+f.con;
+  else{const tot=f=>Math.max(0,f.str-f.wounds*woundPen(f))+f.int+f.agi+f.spd+f.con+vitOf(f);
     const sa=la.reduce((s,f)=>s+tot(f),0),sb=lb.reduce((s,f)=>s+tot(f),0);
-    winner=sa>=sb?'A':'B';tiebreak=`Tiebreak after phase ${opts.phases}: highest overall stats among survivors (STR after wounds + INT + AGI + SPD + CON): Team A ${r2(sa)} vs Team B ${r2(sb)}.`}
+    winner=sa>=sb?'A':'B';tiebreak=`Tiebreak after phase ${opts.phases}: highest overall stats among survivors (STR after wounds + INT + AGI + SPD + CON + VIT): Team A ${r2(sa)} vs Team B ${r2(sb)}.`}
   return{rows,skipped:skipped.filter(Boolean),events,winner,tiebreak,night,
     survivors:F.filter(f=>f.alive).map(f=>({name:f.name,team:f.team,wounds:f.wounds})),
     fallen:F.filter(f=>!f.alive).map(f=>f.name),phases:Math.min(phase,opts.phases),startArena:rows[0]?.res,at:Date.now()};
@@ -816,7 +823,7 @@ function md(s){const out=[];let para=[];const flush=()=>{if(para.length){out.pus
     const h=t.match(/^(#{1,4})\s+(.*)/);if(h){flush();out.push(h[1].length<=1?`<h2>${inl(h[2])}</h2>`:`<h3>${inl(h[2])}</h3>`);continue}
     para.push(t)}flush();flushT();return out.join('')}
 
-function rosterText(){return['A','B'].map(t=>`Team ${t}:\n`+teamPicks(t).map(p=>`- ${p.name}${p.version?' ['+p.version+']':''}${p.universe?' — '+p.universe:''}${p.size?' — '+p.size:''}. STR ${p.str}, INT ${p.int}, AGI ${p.agi}, SPD ${p.spd}, CON ${p.con}${p.armor>1?', armor x'+p.armor:''}${p.lives>1?', '+p.lives+' lives':''}. ${p.traits||''}`).join('\n')).join('\n\n')}
+function rosterText(){return['A','B'].map(t=>`Team ${t}:\n`+teamPicks(t).map(p=>`- ${p.name}${p.version?' ['+p.version+']':''}${p.universe?' — '+p.universe:''}${p.size?' — '+p.size:''}. STR ${p.str}, INT ${p.int}, AGI ${p.agi}, SPD ${p.spd}, CON ${p.con}, VIT ${p.vit??5}${p.armor>1?', armor x'+p.armor:''}${p.lives>1?', '+p.lives+' lives':''}. ${p.traits||''}`).join('\n')).join('\n\n')}
 function eventText(r){return r.events.map(e=>e.fight?`Phase ${e.ph} (${e.where}): ${e.fight} — ratings ${e.ratings}; attackers had ${e.odds}% odds. ${e.result}`:`Phase ${e.ph}: ${e.t}`).join('\n')}
 function storyPrompt(){const r=fightRes;if(r.mode==='food')return foodPrompt(r);return `Write a cinematic fight story for a draft battle simulator, from the rolled results below.
 
@@ -829,6 +836,7 @@ Rules for the writing:
 - Never mention dice, rolls, odds, stats or percentages in the story.
 - Violence can be graphic: show the injuries, blood and damage that canon and the weapons would really cause. No sexual content.
 - CONTINUITY IS CRITICAL. Never skip a step or let anything happen without explanation. Every event in the log must appear on the page, in order, with cause and effect: how each fighter found its target, why someone held back and where they were, how each wound was taken and how it slows them later, how an escaping fighter got away and where it went, how and why a helper arrived, what the wormhole looked like and where everyone landed. Track each fighter's location and condition from section to section so nobody teleports, heals for no reason or reappears unexplained. If a fighter does nothing in a phase, say briefly what it is doing. ${draft.bias?'Biases are on: characters only remember canon up to their own prime.':'Biases are off.'}
+- CANON ACCURACY, NO INVENTED THINGS. Use only the gear, weapons, armor, powers and allies that the roster entry lists or that are clearly canon for that exact prime version. Never give anyone an item, upgrade, ability or ally they don't have in canon (no made-up shields, armor, cyberware or spells). If you're not sure a fighter has something, leave it out. Respect what each power can and can't do and who it works on: a technique built to pierce barriers can't be blocked by one, a hacking or mind power needs a target it actually works on (no hacking someone with no cyberware), a fighter who can't fly doesn't fly, and a weakness named in the roster stays a weakness. When two abilities collide, resolve it the way canon would while still following the rolled winner; explain the real reason the loser lost (a mistake, terrain, exhaustion, a counter that does exist) instead of bending the rules of the world. Regeneration events are rolled: when a fighter regenerates a wound, show it healing in a believable way and at canon speed.
 - After the story, end with a line in bold: **Team X wins.** (or **Draw.**). ${r.tiebreak?'Explain the tiebreak briefly in the last section: '+r.tiebreak:''}
 - Do not include a roll table; it is added separately.
 
@@ -876,12 +884,37 @@ let storyCtl=null;
 $('#f-edit').onclick=()=>{if(!fightRes)return;const b=$('#f-edit');
   if(b.dataset.on){const t=$('#f-edtxt');if(t){fightRes.story=t.value;saveDraft()}delete b.dataset.on;b.textContent='Edit story';showResult();return}
   b.dataset.on=1;b.textContent='Save story';$('#f-story').innerHTML='<label>Story text (## lines are headers, **bold** works)<textarea id="f-edtxt" style="min-height:420px"></textarea></label>';$('#f-edtxt').value=fightRes.story||''};
+function reviewPrompt(story){return `You are a strict continuity and canon editor for a fight story. Below are the rosters, the rolled event log (the results are fixed) and the story draft. Fix the draft so that:
+1. Nobody uses gear, weapons, armor, powers, allies or cyberware that they don't have in canon for their prime version or in their roster entry. Remove or replace invented items.
+2. Every power works the way canon says it works and only on targets it can affect (e.g. a technique made to pierce barriers can't be blocked by one; hacking needs a hackable target; non-flyers don't fly).
+3. Every event in the log appears, in order, with the same winners, losers, escapes, wounds, regenerations and arenas. Nothing is added that changes a result.
+4. Every event has a stated cause. Nobody teleports, heals, reappears or acts while out of the fight without explanation, and each fighter's location and condition stay consistent from section to section.
+5. Nothing nonsensical remains (impossible physics for the setting, contradictions, characters acting against their INT or canon personality).
+Keep the style, spoiler-free section headers, length and the bold **Team X wins.** (or **Draw.**) line. Change as little as needed. Return the complete corrected story only, with no commentary.
+
+${rosterText()}
+
+Time of day: ${fightRes.night?'night':'day'}. Extra draft rules: ${draft.extra||'none'}.
+Rolled event log:
+${eventText(fightRes)}
+
+Final result: ${fightRes.winner?'Team '+fightRes.winner+' wins':'Draw'}.
+
+STORY DRAFT:
+${story}`}
 $('#f-write').onclick=async()=>{if(!sample||!fightRes)return;const b=$('#f-write');b.disabled=true;b.textContent='Writing…';$('#f-msg').innerHTML='';
   const run=fightRes;if(storyCtl)storyCtl.abort();const ctl=storyCtl=new AbortController();
   $('#f-story').innerHTML='<p class="muted">Waiting for the AI\'s story…</p>';
   try{const res=await sample(storyPrompt(),{modelTier:'complex',signal:ctl.signal,onText:({text})=>{if(fightRes===run)$('#f-story').innerHTML=md(text)}});
     if(fightRes!==run)return;
     fightRes.story=res.text;saveDraft();$('#f-story').innerHTML=md(res.text);
+    if(!res.truncated&&fightRes.mode!=='food'&&(typeof window.bsAuto!=='function'||window.bsAuto())){
+      b.textContent='Checking continuity…';$('#f-msg').innerHTML='<p class="muted">A second pass is checking the story for invented gear, broken canon and unexplained events…</p>';
+      try{const rv=await sample(reviewPrompt(res.text),{modelTier:'complex',signal:ctl.signal,onText:({text})=>{if(fightRes===run)$('#f-story').innerHTML=md(text)}});
+        if(fightRes!==run)return;
+        if(rv&&rv.text&&!rv.truncated&&rv.text.length>res.text.length*0.7&&/\*\*(Team [AB] wins|Draw)\.?\*\*/.test(rv.text)){fightRes.story=rv.text;saveDraft()}
+        $('#f-story').innerHTML=md(fightRes.story);$('#f-msg').innerHTML=''
+      }catch(e){if(fightRes!==run||ctl.signal.aborted)return;$('#f-story').innerHTML=md(fightRes.story);$('#f-msg').innerHTML=''}}
     if(res.truncated)$('#f-msg').innerHTML='<div class="msg err">The story got cut off. Press Write the story again for a full version.</div>';
   }catch(e){if(fightRes!==run||ctl.signal.aborted)return;$('#f-msg').innerHTML=`<div class="msg err">${esc(e&&(e.code==='rate_limited'||e.code==='cancelled')?'The story was cancelled.':'The story could not be written. Try again, or copy the writeup and paste it into a project thread.')}</div>`;showResult()}
   b.disabled=false;b.textContent=fightRes.story?'Rewrite the story':'Write the story';};
@@ -1029,6 +1062,7 @@ function buildSteps(){const r=fightRes,steps=[];if(!r||!draft)return steps;
     if(e.hold){stage=byTeam([e.hold]);push(`${e.hold} holds back and keeps its distance.`,{anim:'idle'});continue}
     if(e.help){stage=byTeam([...stage.A,...stage.B,e.help]);push(`${e.help} rushes in to help!`,{anim:'enter',who:[e.help]});continue}
     if(e.spec){stage=byTeam([e.spec]);push(`${e.spec} uses ${String(e.sname).toUpperCase()}!`,{anim:'power',who:[e.spec]});continue}
+    if(e.regen){hp[e.regen]=Math.min(100,(hp[e.regen]??100)+22);push(`${e.regen} recovers!`,{anim:'power',who:[e.regen],dur:1.6});continue}
     if(e.wound){hp[e.wound]=Math.max(8,hp[e.wound]-22);if(![...stage.A,...stage.B].includes(e.wound))stage=byTeam([e.wound]);push(`${e.wound} is hurt!`,{anim:'hurt',who:[e.wound],dur:1.6});continue}
     if(e.att){stage=byTeam([...e.att,...e.def]);
       push(`${e.att.join(' and ')} attack${e.att.length>1?'':'s'} ${e.def.join(' and ')}!`,{anim:'clash',who:e.att,lead:e.def,dur:3});
@@ -1059,7 +1093,7 @@ function ffWin(x,y,w,h){const g=cx.createLinearGradient(0,y,0,y+h);g.addColorSto
   cx.fillStyle='#8890c8';cx.fillRect(x+2,y+1,w-4,1);cx.fillRect(x+1,y+2,1,h-4)}
 function txt(t,x,y,col,font){cx.font=font||FONT;cx.fillStyle='#101010';cx.fillText(t,x+1,y+1);cx.fillStyle=col||'#f8f8f8';cx.fillText(t,x,y)}
 const short=(n,m)=>{n=n.replace(/\s*\(.*?\)\s*/g,' ').replace(/\s+/g,' ').trim();if(n.length<=m)return n.toUpperCase();let o='';for(const w of n.split(' ')){if((o+' '+w).trim().length>m)break;o=(o+' '+w).trim()}return(o||n.slice(0,m)).toUpperCase()};
-const maxHP=p=>Math.round(300+(+p.con||0)*90+(+p.str||0)*45);
+const maxHP=p=>Math.round(300+(+p.con||0)*90+(+p.str||0)*45+(+(p.vit??5))*30);
 function slots(){const out={};for(const t of ['A','B']){const ps=teamPicks(t);const n=ps.length;
   ps.forEach((p,i)=>{if(t==='A'){const sp=n>1?Math.min(22,70/(n-1)):0;out[p.name]={x:214-(i%2)*16,y:54+i*sp,s:1,dir:-1}}
     else{const col=i%2,row=Math.floor(i/2),rows=Math.ceil(n/2);const sp=rows>1?Math.min(34,64/(rows-1)):0;out[p.name]={x:38+col*48,y:58+row*sp+(col?6:0),s:1.15,dir:1}}})}return out}
