@@ -268,6 +268,8 @@ window.WEB_MODE=true;
       <label class="chk"><input type="checkbox" id="s-dup" checked> No duplicate picks</label>
       <label class="chk"><input type="checkbox" id="s-bias"> Biases on</label>
     </div>
+    <label style="margin-top:10px">Power cap (nothing stronger than this can be picked)
+      <select id="s-cap"><option value="auto">Auto: read it from the rules below ("city level" etc.)</option><option value="-1">No cap</option></select></label>
     <label style="margin-top:12px">Extra rules for this draft (the AI reads these when it sets stats and writes the fight)
       <textarea id="s-extra" placeholder="One army per team, no companions for the other four, real animals only, extinct allowed…"></textarea></label>
     <div class="row" style="margin-top:12px"><button class="pri" id="s-go">Start draft</button><span class="muted" id="s-note"></span></div>
@@ -461,7 +463,7 @@ $('#s-fmt').onchange=()=>{const f=$('#s-fmt').value;$('#s-size').checked=f==='an
   $('#s-extra').placeholder=f==='animals'?'Real animals only, extinct allowed, one pick = one healthy prime adult (pack or swarm only if stated)…':f==='tributes'?'Use the tribute roster traits from the guide…':'One army per team, no companions for the other four…';};
 $('#s-go').onclick=()=>{
   draft={name:$('#s-name').value.trim()||'Untitled draft',fmt:$('#s-fmt').value,n:clamp(+$('#s-n').value||5,1,10),first:$('#s-first').value,
-    uni:$('#s-uni').checked,size:$('#s-size').checked,dup:$('#s-dup').checked,bias:$('#s-bias').checked,extra:$('#s-extra').value.trim(),picks:[]};
+    uni:$('#s-uni').checked,size:$('#s-size').checked,dup:$('#s-dup').checked,bias:$('#s-bias').checked,extra:$('#s-extra').value.trim(),cap:$('#s-cap').value==='auto'?null:+$('#s-cap').value,picks:[]};
   fightRes=null;saveDraft();renderDraft();};
 $('#b-new').onclick=()=>{if(draft&&draft.picks.length&&!$('#b-new').dataset.sure){$('#b-new').dataset.sure=1;$('#b-new').textContent='Tap again to clear this draft';setTimeout(()=>{delete $('#b-new').dataset.sure;$('#b-new').textContent='New draft'},3000);return}
   delete $('#b-new').dataset.sure;$('#b-new').textContent='New draft';draft=null;fightRes=null;saveDraft();renderDraft();};
@@ -496,11 +498,12 @@ function renderDraft(){
 
 /* ----- pick form ----- */
 let pending=null;
-function blankPick(name){return{name,version:'',universe:'',size:draft.size?'medium':'',str:5,int:5,agi:5,spd:5,con:5,armor:1,lives:1,dayMod:0,nightMod:0,homes:[],aggression:0.8,traits:'',specials:[],why:''}}
+function blankPick(name){return{name,version:'',universe:'',tier:-1,size:draft.size?'medium':'',str:5,int:5,agi:5,spd:5,con:5,armor:1,lives:1,dayMod:0,nightMod:0,homes:[],aggression:0.8,traits:'',specials:[],why:''}}
 function showForm(p){pending=p;const f=$('#p-form');f.classList.remove('hide');
   f.innerHTML=`<div id="e-sp" style="float:right;margin:0 0 8px 12px;text-align:center"></div><div class="grid">
    <label>Name (prime version)<input id="e-name" value="${esc(p.name)}"></label>
    <label>Universe or species group<input id="e-uni" value="${esc(p.universe)}"></label>
+   <label title="The biggest thing they can do at their prime">Power tier<select id="e-tier"><option value="-1" ${+p.tier<0||p.tier==null?'selected':''}>not rated</option>${TIERS.map((t,i)=>`<option value="${i}" ${+p.tier===i?'selected':''}>${t}</option>`).join('')}</select></label>
    ${draft.size?`<label>Size<select id="e-size">${SIZES.map(s=>`<option ${s===p.size?'selected':''}>${s}</option>`).join('')}</select></label>`:''}
    <label>Home arenas (comma separated)<input id="e-homes" value="${esc((p.homes||[]).join(', '))}"></label></div>
    <div class="statgrid" style="margin-top:10px">${STATS.map(s=>`<label title="${esc(s[3])}">${s[1]}<input id="e-${s[0]}" type="number" step="0.5" min="0" max="10" value="${+p[s[0]]}"></label>`).join('')}
@@ -522,7 +525,7 @@ function showPreview(p){const el=$('#e-sp');if(!el||pending!==p)return;
   if(p.sprite){try{const c=spriteFromData(p.sprite);el.innerHTML=`<img alt="Sprite" src="${c.toDataURL()}" style="width:128px;height:128px;image-rendering:pixelated;background:linear-gradient(#3a4ac8,#0c1258);border-radius:8px"><div class="muted">Sprite</div>`}catch(e){el.innerHTML=''}}
   else el.innerHTML=pendingSprites.has(p)?'<div class="muted" style="width:128px;height:128px;display:grid;place-items:center;border:1px dashed var(--line);border-radius:8px">Drawing sprite…</div>':''}
 function readForm(){const p=pending,v=id=>$('#e-'+id)?.value;
-  p.name=v('name').trim();p.universe=v('uni').trim();if(draft.size)p.size=v('size');
+  p.name=v('name').trim();p.universe=v('uni').trim();p.tier=parseInt(v('tier'));if(isNaN(p.tier))p.tier=-1;if(draft.size)p.size=v('size');
   p.homes=v('homes').split(',').map(s=>s.trim()).filter(Boolean);
   STATS.forEach(s=>p[s[0]]=clamp(parseFloat(v(s[0]))||0,0,10));
   p.armor=clamp(parseFloat(v('armor'))||1,1,2);p.lives=clamp(parseInt(v('lives'))||1,1,5);
@@ -532,10 +535,25 @@ function readForm(){const p=pending,v=id=>$('#e-'+id)?.value;
     return{name:a[0],chance:clamp((parseFloat(a[1])||0)/100,0,1),trigger:['phase','losing','death'].includes(a[2])?a[2]:'phase',effect:['boost','revive','escape','flavor'].includes(ef[0])?ef[0]:'flavor',value:parseFloat(ef[1])||1,once:/once/i.test(a[4]||'')}});
   return p;}
 const norm=s=>String(s||'').toLowerCase().replace(/^the\s+/,'').replace(/[^a-z0-9]/g,'');
+/* universe matching: "Marvel Cinematic Universe", "Marvel Comics" and "Marvel" are one universe */
+const UNI_NOISE=/\b(cinematic|extended|animated|comics?|universe|franchise|series|saga|games?|videogames?|anime|manga|mcu|dceu|dcu|the|of|and|world|verse)\b/g;
+const uniWords=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(UNI_NOISE,' ').split(/\s+/).filter(Boolean);
+function sameUni(a,b){const A=uniWords(a),B=uniWords(b);if(!A.length||!B.length)return norm(a)===norm(b)&&!!norm(a);
+  const x=A.join(''),y=B.join('');if(x===y)return true;
+  if(Math.min(x.length,y.length)>=4&&(x.includes(y)||y.includes(x)))return true;
+  return A.length>0&&B.length>0&&A[0]===B[0]&&A[0].length>=3&&(A.length===1||B.length===1)}
+const usedUni=p=>draft.picks.find(x=>x!==p&&p.universe&&x.universe&&sameUni(x.universe,p.universe));
+/* power tiers: level of the single biggest thing they can do in their prime (canon feats, not hype) */
+const TIERS=['below building','building','city block','city','island or country','continent','planet','star or solar system','galaxy or higher'];
+function parseCap(t){const m=String(t||'').toLowerCase().match(/\b(below building|building|city block|town|city|mountain|island|country|continent|planet|solar system|star|galaxy|universe|multiverse)[\s-]*(?:level|tier|class)/);
+  if(!m)return -1;return({'below building':0,building:1,'city block':2,town:2,city:3,mountain:4,island:4,country:4,continent:5,planet:6,'solar system':7,star:7,galaxy:8,universe:8,multiverse:8})[m[1]]}
+TIERS.forEach((t,i)=>{const o=document.createElement('option');o.value=i;o.textContent=t+' level or below';$('#s-cap').appendChild(o)});
+const capOf=d=>d&&d.cap!=null&&d.cap!==''?+d.cap:parseCap(d&&d.extra);
 function confirmPick(){const p=readForm(),order=snake(draft.n,draft.first),team=order[draft.picks.length];
   if(!p.name)return err('Give the pick a name.');
   if(draft.dup&&draft.picks.some(x=>norm(x.name)===norm(p.name)))return err(`${p.name} is already drafted.`);
-  if(draft.uni&&p.universe&&draft.picks.some(x=>norm(x.universe)===norm(p.universe)))return err(`The ${p.universe} universe is already used. Each universe can only be drafted once.`);
+  if(draft.uni&&p.universe){const u=usedUni(p);if(u)return err(`${p.name} is from ${p.universe}, but ${u.name} (${u.universe}) already used that universe. Each universe can only be drafted once. Pick someone from a different universe.`)}
+  {const cap=capOf(draft);if(cap>=0&&p.tier>cap)return err(`${p.name} is rated ${TIERS[p.tier]} level, above this draft's ${TIERS[cap]}-level cap. Pick someone weaker, or change the power tier if you disagree.`)}
   const slot=assignSlot(team,p.size);
   if(slot===-2)return err('Pick a size for this one.');
   if(slot<0){const open=slotsFor().filter((s,i)=>!teamPicks(team).some(x=>x.slot===i));
@@ -579,7 +597,8 @@ $('#p-look').onclick=async()=>{const n=$('#p-name').value.trim();if(!n)return er
   const spriteP=autoSprites()?drawSprite({name:n,version:'prime version',universe:'',traits:''}).catch(()=>null):Promise.resolve(null);
   const others=draft.picks.map(p=>`${p.name} (Team ${p.team}${p.universe?', '+p.universe:''}): STR ${p.str} INT ${p.int} AGI ${p.agi} SPD ${p.spd} CON ${p.con}`).join('\n')||'none yet';
   const prompt=`You assign fight stats for a draft battle simulator. Draft: "${draft.name}". Format: ${draft.fmt}. ${draft.size?'Size slots: very small <5 lb, small 5-50 lb, medium 50-500 lb, large 500+ lb (adult body weight; a swarm is sized by one individual).':''}
-Draft rules: ${draft.extra||'standard'}. Each universe once: ${draft.uni}.
+Draft rules: ${draft.extra||'standard'}. Each universe once: ${draft.uni}.${draft.uni&&draft.picks.some(x=>x.universe)?' Universes already used: '+[...new Set(draft.picks.map(x=>x.universe).filter(Boolean))].join(', ')+'. If the new pick is from one of these, reuse that exact label so the app can catch the repeat.':''}
+Power tier (integer, the biggest thing they can do at their canon prime, judged by feats not hype): ${TIERS.map((t,i)=>i+'='+t).join(', ')}.${capOf(draft)>=0?' This draft caps picks at tier '+capOf(draft)+' ('+TIERS[capOf(draft)]+'); rate honestly even if the pick is above the cap, the app will refuse it.':''}
 Always use the pick's canon PRIME version (peak power, iconic weapons, armor and abilities; no plot armor). For animals: one healthy prime adult (male if larger). No made-up boosts. Stay consistent with canon.
 House rulings to respect: Night King only hurt by Valyrian steel, dragonglass or comparable magic, immune to fire. Finn uses base gold sword; Magic Betty not GOLBetty. Batman base, no-kill code, preps counters. Dragonborn can pause time to heal so only one huge hit kills him. Meliodas stays dead. Naruto's Baryon Mode is one-time. Zombie Mountain immune to poison and head stabs. Rejuvenator banned. Baby dragons only as companions.
 ${isFood()?FOOD_GUIDE:STAT_GUIDE+'\n'+ANCHORS}
@@ -587,16 +606,19 @@ Already drafted:
 ${others}
 
 The new pick is: "${n}".
-Return JSON only: {"name": "short display name with version in parentheses if it matters", "version": "which prime version", "universe": "franchise or, for animals, broad group like 'Big cats'", "size": ${draft.size?'"very small|small|medium|large"':'null'}, "str":n,"int":n,"agi":n,"spd":n,"con":n,"armor":n,"lives":n,"dayMod":n,"nightMod":n,"aggression":n,"homes":["2-3 home arenas/habitats as short place names"],"traits":"2-3 sentences of combat-relevant canon traits and weaknesses","specials":[...],"why":"one or two sentences on how you allocated the stats"}`;
+Return JSON only: {"name": "short display name with version in parentheses if it matters", "version": "which prime version", "universe": "the franchise as one short common label ('Marvel', 'Star Wars', 'Dragon Ball'; never 'Marvel Cinematic Universe' or 'Marvel Comics'), or for animals a broad group like 'Big cats'", "tier": n, "size": ${draft.size?'"very small|small|medium|large"':'null'}, "str":n,"int":n,"agi":n,"spd":n,"con":n,"armor":n,"lives":n,"dayMod":n,"nightMod":n,"aggression":n,"homes":["2-3 home arenas/habitats as short place names"],"traits":"2-3 sentences of combat-relevant canon traits and weaknesses","specials":[...],"why":"one or two sentences on how you allocated the stats"}`;
   try{const r=await sample.json(prompt,{modelTier:'default'});
     const p=Object.assign(blankPick(n),r||{});if(!Array.isArray(p.specials))p.specials=[];if(!Array.isArray(p.homes))p.homes=[];
     p.specials=p.specials.filter(s=>s&&s.name).map(s=>({name:String(s.name),chance:clamp(+s.chance||0,0,1),trigger:['phase','losing','death'].includes(s.trigger)?s.trigger:'phase',effect:['boost','revive','escape','flavor'].includes(s.effect)?s.effect:'flavor',value:+s.value||1,once:!!s.once}));
     if(draft.size&&!SIZES.includes(p.size))p.size='medium';
+    p.tier=Number.isInteger(+r?.tier)&&+r.tier>=0&&+r.tier<TIERS.length?+r.tier:-1;
+    {const u=usedUni(p);if(u&&draft.uni)p.universe=u.universe}
     p._ai=JSON.parse(JSON.stringify(p));pendingSprites.add(p);
     spriteP.then(sp=>{pendingSprites.delete(p);if(sp)p.sprite=sp;
       if(draft&&draft.picks.includes(p)){if(sp){saveDraft();spriteCache.clear();renderDraft()}else queueSprite(p)}
       else if(pending===p)showPreview(p)});
-    $('#p-msg').innerHTML='<p class="muted">Check the stats, change anything you disagree with, then confirm.</p>';showForm(p);
+    {const u=draft.uni&&usedUni(p),cap=capOf(draft),w=[];if(u)w.push(`Heads up: ${u.name} already used the ${u.universe} universe, so this pick will be refused.`);if(cap>=0&&p.tier>cap)w.push(`Heads up: rated ${TIERS[p.tier]} level, above the ${TIERS[cap]}-level cap, so this pick will be refused.`);
+      $('#p-msg').innerHTML=(w.length?`<div class="msg err">${w.map(esc).join('<br>')}</div>`:'')+'<p class="muted">Check the stats, change anything you disagree with, then confirm.</p>'}showForm(p);
   }catch(e){$('#p-msg').innerHTML=`<div class="msg err">${esc(e&&(e.code==='rate_limited'||e.code==='cancelled')?'The lookup was cancelled. Enter the stats by hand or try again.':e&&e.code==='not_granted'?'Claude lookups were not allowed. You can enter stats by hand.':'The lookup failed. Try again, or enter the stats by hand.')}</div>`;}
   btn.disabled=false;btn.textContent='Look up stats';};
 
