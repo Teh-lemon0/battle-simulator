@@ -288,6 +288,7 @@ window.WEB_MODE=true;
           <input id="p-name" placeholder="Type a pick, like Hippopotamus or Dracula (Castlevania)" style="flex:1 1 280px">
           <button class="pri" id="p-look">Look up stats</button>
           <button id="p-manual">Enter by hand</button>
+          <button id="p-rand" title="Let the AI choose a fitting pick, look it up and draft it for the team on the clock">Add random pick</button>
         </div>
         <div id="p-msg"></div>
         <div id="p-form" class="edit hide"></div>
@@ -880,6 +881,40 @@ $('#f-rerate').onclick=async()=>{if(!sample||!draft)return;const b=$('#f-rerate'
     }catch(e){}done++;b.textContent=`Re-rating ${done} of ${tot}…`};
   const q=[...draft.picks];await Promise.all(Array.from({length:4},async()=>{while(q.length)await one(q.shift())}));
   saveDraft();renderDraft();b.disabled=false;b.textContent='Re-rate every pick for food';$('#f-msg').innerHTML='<div class="msg ok">Every dish was re-rated for food mode. Check the Draft tab, then roll.</div>';$('#f-out').classList.remove('hide')};
+$('#p-rand').onclick=async()=>{
+  if(!draft)return;if(!sample)return err('Random picks need the AI. Type a name instead.');
+  if(draft.picks.length>=draft.n*2)return err('The draft is full.');
+  const btn=$('#p-rand'),msg=$('#p-msg');btn.disabled=true;btn.textContent='Picking…';
+  try{
+    const team=snake(draft.n,draft.first)[draft.picks.length];
+    const open=[...new Set(slotsFor().filter((s,i)=>!teamPicks(team).some(x=>x.slot===i)))];
+    const unis=[...new Set(draft.picks.map(x=>x.universe).filter(Boolean))],cap=capOf(draft);
+    const cats=isFood()?['breakfast','lunch','dinner','dessert','snacks','street food','fast food','home cooking','foods from other countries']:draft.fmt==='animals'?['mammals','birds','reptiles','fish and sea life','insects and arachnids','prehistoric animals','amphibians','predators','unusual animals']:['video games','anime and manga','comics','movies','TV shows','books and fantasy','mythology and legends','cartoons','tabletop and card games'];
+    const cat=cats[Math.floor(rnd()*cats.length)];
+    msg.innerHTML='<p class="muted">Choosing a random pick that fits the rules…</p>';
+    const r=await sample.json(`You are choosing a random pick for a draft battle simulator. Draft: "${draft.name}". Format: ${draft.fmt}. Draft rules: ${draft.extra||'standard'}. Team ${team} is picking now.
+${isFood()?'This is a food draft: give specific dishes with exact toppings or preparation.':''}
+Constraints (every pick must satisfy all of them):
+- Not already drafted: ${draft.picks.map(p=>p.name).join(', ')||'nobody yet'}.
+${draft.uni?'- Each universe once. Universes already used: '+(unis.join(', ')||'none')+'. Each of your picks must come from a different universe, and none from a used one.':''}
+${cap>=0?'- Power cap: nothing stronger than '+TIERS[cap]+' level at its canon prime.':''}
+${draft.size&&open.length?'- Size slot: needs a '+open.join(' or ')+' animal (adult body weight; very small <5 lb, small 5-50 lb, medium 50-500 lb, large 500+ lb).':''}
+Be genuinely random and varied, not just the most famous names. This time lean toward: ${cat}. Random seed: ${Math.floor(rnd()*1e6)}.
+Give 4 different candidates in order of preference, so the app can fall back if one is refused.
+Return JSON only: {"picks":["name, with the version in parentheses if it matters", "...", "...", "..."]}`,{modelTier:'default'});
+    const names=((r&&r.picks)||[]).filter(x=>typeof x==='string'&&x.trim()).slice(0,4);
+    if(!names.length)throw new Error('none');
+    const before=draft.picks.length;
+    for(const n of names){if(draft.dup&&draft.picks.some(x=>norm(x.name)===norm(n)))continue;
+      $('#p-name').value=n;msg.innerHTML=`<p class="muted">Trying ${esc(n)}…</p>`;
+      await $('#p-look').onclick();
+      if(!pending)continue;
+      confirmPick();
+      if(draft.picks.length>before){const p=draft.picks[draft.picks.length-1];$('#p-msg').innerHTML=`<div class="msg ok">Random pick: ${esc(p.name)} went to Team ${p.team}. Use Undo if you don't like it.</div>`;return}}
+    $('#p-form').classList.add('hide');pending=null;
+    msg.innerHTML='<div class="msg err">None of the random picks fit the rules. Try again.</div>'
+  }catch(e){msg.innerHTML='<div class="msg err">The random pick failed. Try again or type a name.</div>'}
+  finally{btn.disabled=false;btn.textContent='Add random pick'}};
 let storyCtl=null;
 $('#f-edit').onclick=()=>{if(!fightRes)return;const b=$('#f-edit');
   if(b.dataset.on){const t=$('#f-edtxt');if(t){fightRes.story=t.value;saveDraft()}delete b.dataset.on;b.textContent='Edit story';showResult();return}
@@ -933,7 +968,7 @@ $('#f-save').onclick=async()=>{if(!fightRes||fightRes.saved)return;
 /* ---------- pixel battle viewer ---------- */
 const cv=$('#w-cv'),cx=cv.getContext('2d');cx.imageSmoothingEnabled=false;
 const VW=256,VH=192,TB=128;
-const W={steps:[],i:0,t:0,playing:false,last:0,key:''};
+const W={steps:[],i:0,t:0,playing:false,last:0,key:'',scroll:0,moving:false};
 const spriteCache=new Map();
 const hashN=s=>{let h=2166136261;for(const c of String(s))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0};
 const prng=seed=>()=>{seed=Math.imul(seed^seed>>>15,seed|1);seed^=seed+Math.imul(seed^seed>>>7,seed|61);return((seed^seed>>>14)>>>0)/4294967296};
@@ -992,6 +1027,7 @@ function biome(a){a=String(a||'').toLowerCase();const has=re=>re.test(a);
   return{water:has(/river|lake|sea|ocean|mangrove|swamp|beach|coast|bay|harbor|island|shallows|pond|creek/),
     kind:has(/kitchen|table|diner|restaurant|cafe|café|potluck|picnic|stove|skillet|counter|dining|buffet|bakery|cookout|bbq|grill/)?'indoor':has(/space|void|lumpy|homeworld|cosmic|astral|moon base/)?'void':has(/snow|\bice\b|arctic|tundra|frozen|winterfell|the wall|north/)?'snow':has(/castle|keep|throne|twins|camelot|hall|dungeon|palace|fortress|temple|citadel|cathedral/)?'castle':has(/city|york|office|street|town|boardwalk|urban|village|camp|school|mall/)?'city':has(/desert|dune|sahara|wasteland/)?'desert':has(/canyon|mountain|rock|cliff|crag|peak|volcano|cave/)?'rock':has(/jungle|rainforest|amazon|borneo|forest|wood|fablehaven|grove|pantanal/)?'jungle':has(/savanna|plain|prairie|steppe|serengeti/)?'savanna':'field'}}
 const bgCache=new Map();
+function stripOf(c){const s=document.createElement('canvas');s.width=VW*2;s.height=VH;const g=s.getContext('2d');g.drawImage(c,0,0);g.save();g.translate(VW*2,0);g.scale(-1,1);g.drawImage(c,0,0);g.restore();return s}
 function background(arena,night){const key=arena+'|'+night;if(bgCache.has(key))return bgCache.get(key);
   const c=document.createElement('canvas');c.width=VW;c.height=VH;const g=c.getContext('2d');const b=biome(arena),r=prng(hashN(arena));
   const px=(x,y,w,h,col)=>{g.fillStyle=col;g.fillRect(x|0,y|0,w|0,h|0)};
@@ -1005,7 +1041,7 @@ function background(arena,night){const key=arena+'|'+night;if(bgCache.has(key))r
     px(0,66,VW,VH-66,night?'#6a4428':'#b07a48');for(let i=0;i<12;i++)px(0,70+i*8,VW,1,night?'#5a3820':'#9a6838');
     for(let x=0;x<VW;x+=16)for(let y=66;y<VH;y+=16)if(((x+y)/16)%2<1)px(x,y,16,16,'rgba(255,255,255,0.10)');
     const plat=(x,y,w)=>{g.fillStyle='#d8d8d8';g.beginPath();g.ellipse(x,y,w,w*0.3,0,0,7);g.fill();g.fillStyle='#ffffff';g.beginPath();g.ellipse(x,y-1,w-5,w*0.22,0,0,7);g.fill()};
-    bgCache.set(key,c);return c}
+    bgCache.set(key,stripOf(c));return bgCache.get(key)}
   for(let i=0;i<3;i++)px(0,i*22,VW,22,sky[i]);
   if(night){for(let i=0;i<40;i++)px(r()*VW,r()*60,1,1,r()<.3?'#fff':'#9fb0ff');px(196,12,12,12,'#f4f1d0');px(199,12,9,9,sky[0]);px(195,14,2,8,'#f4f1d0')}
   else if(b.kind!=='void'){px(20,10,12,12,'#fff6b0');px(22,8,8,16,'#fff6b0');px(18,12,16,8,'#fff6b0');for(let i=0;i<3;i++){const x=60+i*60+r()*20,y=14+r()*18;px(x,y,28,6,'#ffffff');px(x+6,y-4,14,4,'#ffffff')}}
@@ -1026,15 +1062,18 @@ function background(arena,night){const key=arena+'|'+night;if(bgCache.has(key))r
   if(b.water){px(0,84,VW,22,sh('#2f7ec7'));px(0,84,VW,2,sh('#7cc0f2'));for(let i=0;i<20;i++)px(r()*VW,88+r()*16,6,1,sh('#9fd6ff'));if(b.kind==='jungle'){for(let i=0;i<8;i++)px(r()*VW,80,2,8,sh('#5a3a1e'))}}
   // battle platforms
   const plat=(x,y,w)=>{g.fillStyle=sh(ground[1]);g.beginPath();g.ellipse(x,y,w,w*0.28,0,0,7);g.fill();g.fillStyle=sh(ground[0]);g.beginPath();g.ellipse(x,y-1,w-4,w*0.22,0,0,7);g.fill()};
-  bgCache.set(key,c);return c}
+  bgCache.set(key,stripOf(c));return bgCache.get(key)}
 
 /* ----- build the playback from the rolled events ----- */
 function buildSteps(){const r=fightRes,steps=[];if(!r||!draft)return steps;
   const hp={};draft.picks.forEach(p=>hp[p.name]=100);const alive=new Set(draft.picks.map(p=>p.name)),dead=new Set();
+  const HS=slots();let curEng=[],away=new Set(),prevPos={};
+  const engSlots=eng=>{const out={};for(const t of ['A','B']){const m=eng.filter(n=>{const p=pickByName(n);return p&&p.team===t});m.forEach((n,i)=>{out[n]={x:t==='A'?150+(i%2)*14:106-(i%2)*14,y:Math.max(68,Math.min(122,98+(i-(m.length-1)/2)*20)),s:HS[n]?HS[n].s:1,dir:t==='A'?-1:1}})}return out};
+  const posAll=eng=>{const es=engSlots(eng),pos={};for(const p of draft.picks){const n=p.name;pos[n]=dead.has(n)&&prevPos[n]?prevPos[n]:es[n]||HS[n]}return pos};
   const hasStruct=r.events.some(e=>e.start||e.att);
   let arena=r.startArena||'',night=!!r.night,ph=-1,stage={A:[],B:[]};
   const byTeam=names=>{const s={A:[],B:[]};names.forEach(n=>{const p=pickByName(n);if(p)s[p.team].push(n)});return s};
-  const push=(text,o={})=>steps.push({text,stage:o.stage||stage,anim:o.anim||'none',who:o.who||[],dur:o.dur||Math.max(1.6,0.9+text.length*0.045),hp:{...hp},arena,night,newArena:o.newArena,lead:o.lead,alive:o.alive||[...alive],dead:[...dead]});
+  const push=(text,o={})=>{const eng=o.eng||curEng,pos=posAll(eng);prevPos=pos;const ld=eng.length?pickByName(eng[0]):null;return steps.push({sdir:ld&&ld.team==='A'?-1:1,eng:[...eng],away:[...away],pos,text,stage:o.stage||stage,anim:o.anim||'none',who:o.who||[],dur:o.dur||Math.max(1.6,0.9+text.length*0.045),hp:{...hp},arena,night,newArena:o.newArena,lead:o.lead,alive:o.alive||[...alive],dead:[...dead]})};
   if(!hasStruct){push('This fight was rolled with an older version of the app. Roll it again to watch it.',{stage:{A:[],B:[]}});return steps}
   const tA=teamPicks('A').map(p=>p.name),tB=teamPicks('B').map(p=>p.name);
   if(r.mode==='food'){
@@ -1055,22 +1094,22 @@ function buildSteps(){const r=fightRes,steps=[];if(!r||!draft)return steps;
   push(`TEAM B appears: ${tB.join(', ')}!`,{stage:{A:[],B:tB},anim:'enter',who:tB,dur:2.6,alive:tB});
   push(`TEAM A's party: ${tA.join(', ')}!`,{stage:{A:tA,B:tB},anim:'enter',who:tA,dur:2.6});
   for(const e of r.events){
-    if(e.ph&&e.ph!==ph){ph=e.ph;push(`ROUND ${ph}`,{stage:{A:[],B:[]},dur:1.3,anim:'round'});steps[steps.length-1].text2='Round '+ph+'… FIGHT!'}
+    if(e.ph&&e.ph!==ph){ph=e.ph;curEng=[];away.clear();push(`ROUND ${ph}`,{stage:{A:[],B:[]},dur:1.3,anim:'round'});steps[steps.length-1].text2='Round '+ph+'… FIGHT!'}
     if(e.start)continue;
-    if(e.worm){const old=arena;arena=e.worm;push(`A WORMHOLE tears open! Everyone lands in ${e.worm.toUpperCase()}!`,{stage:{A:[],B:[]},anim:'worm',dur:3,newArena:{from:old,to:e.worm}});continue}
-    if(e.tgt){stage=byTeam([e.who,e.tgt]);push(`${e.who} goes after ${e.tgt}!`,{anim:'lunge',who:[e.who]});continue}
+    if(e.worm){curEng=[];const old=arena;arena=e.worm;push(`A WORMHOLE tears open! Everyone lands in ${e.worm.toUpperCase()}!`,{stage:{A:[],B:[]},anim:'worm',dur:3,newArena:{from:old,to:e.worm}});continue}
+    if(e.tgt){curEng=[e.who,e.tgt];stage=byTeam([e.who,e.tgt]);push(`${e.who} advances on ${e.tgt}!`,{anim:'idle',who:[e.who],dur:2.4});continue}
     if(e.hold){stage=byTeam([e.hold]);push(`${e.hold} holds back and keeps its distance.`,{anim:'idle'});continue}
-    if(e.help){stage=byTeam([...stage.A,...stage.B,e.help]);push(`${e.help} rushes in to help!`,{anim:'enter',who:[e.help]});continue}
+    if(e.help){curEng=[...curEng,e.help];stage=byTeam([...stage.A,...stage.B,e.help]);push(`${e.help} rushes in to help!`,{anim:'enter',who:[e.help]});continue}
     if(e.spec){stage=byTeam([e.spec]);push(`${e.spec} uses ${String(e.sname).toUpperCase()}!`,{anim:'power',who:[e.spec]});continue}
     if(e.regen){hp[e.regen]=Math.min(100,(hp[e.regen]??100)+22);push(`${e.regen} recovers!`,{anim:'power',who:[e.regen],dur:1.6});continue}
     if(e.wound){hp[e.wound]=Math.max(8,hp[e.wound]-22);if(![...stage.A,...stage.B].includes(e.wound))stage=byTeam([e.wound]);push(`${e.wound} is hurt!`,{anim:'hurt',who:[e.wound],dur:1.6});continue}
-    if(e.att){stage=byTeam([...e.att,...e.def]);
+    if(e.att){curEng=[...e.att,...e.def];stage=byTeam([...e.att,...e.def]);
       push(`${e.att.join(' and ')} attack${e.att.length>1?'':'s'} ${e.def.join(' and ')}!`,{anim:'clash',who:e.att,lead:e.def,dur:3});
       if(e.fate==='draw'){push('A long, brutal exchange… nobody falls!',{anim:'shake',who:[...e.att,...e.def],dur:2.2});continue}
       push(`${e.winners} win${e.winners.includes(',')?'':'s'} the clash!`,{anim:'lunge',who:e.winners.split(', '),dur:1.8});
       const f=e.faller;
       if(e.fate==='out'){hp[f]=0;push(`${f} is OUT!`,{anim:'faint',who:[f],dur:2.4});alive.delete(f);dead.add(f);stage=byTeam([...stage.A,...stage.B].filter(n=>n!==f))}
-      else if(e.fate==='escape'){push(`${f} breaks away and escapes!`,{anim:'flee',who:[f],dur:2});stage=byTeam([...stage.A,...stage.B].filter(n=>n!==f));
+      else if(e.fate==='escape'){push(`${f} breaks away and escapes!`,{anim:'flee',who:[f],dur:2});curEng=curEng.filter(n=>n!==f);away.add(f);stage=byTeam([...stage.A,...stage.B].filter(n=>n!==f));
         // the escape wound event follows; show it on the fleeing fighter
       }
       else if(e.fate==='life'){hp[f]=Math.max(8,hp[f]-30);push(`${f} takes a heavy loss but keeps fighting!`,{anim:'hurt',who:[f]})}
@@ -1097,17 +1136,20 @@ const maxHP=p=>Math.round(300+(+p.con||0)*90+(+p.str||0)*45+(+(p.vit??5))*30);
 function slots(){const out={};for(const t of ['A','B']){const ps=teamPicks(t);const n=ps.length;
   ps.forEach((p,i)=>{if(t==='A'){const sp=n>1?Math.min(22,70/(n-1)):0;out[p.name]={x:214-(i%2)*16,y:54+i*sp,s:1,dir:-1}}
     else{const col=i%2,row=Math.floor(i/2),rows=Math.ceil(n/2);const sp=rows>1?Math.min(34,64/(rows-1)):0;out[p.name]={x:38+col*48,y:58+row*sp+(col?6:0),s:1.15,dir:1}}})}return out}
-function drawFighters(step,k,tt){const S=slots();const prevHp=W.i>0?W.steps[W.i-1].hp:step.hp;const food=fightRes&&fightRes.mode==='food';
-  const names=Object.keys(S).sort((a,b)=>S[a].y-S[b].y);const nums=[];
-  for(const n of names){const p=pickByName(n);if(!p)continue;const team=p.team;const P=S[n];
+function drawFighters(step,k,tt){const S=slots();W.moving=false;const prevHp=W.i>0?W.steps[W.i-1].hp:step.hp;const food=fightRes&&fightRes.mode==='food';
+  const posY=n=>((step.pos&&step.pos[n])||S[n]).y;const names=Object.keys(S).sort((a,b)=>posY(a)-posY(b));const nums=[];
+  for(const n of names){const p=pickByName(n);if(!p)continue;const team=p.team;
+    if(step.away&&step.away.includes(n)&&step.anim!=='flee')continue;
+    const base=S[n],to=(step.pos&&step.pos[n])||base,pv=(W.i>0&&W.steps[W.i-1].pos&&W.steps[W.i-1].pos[n])||to,tm=Math.min(1,W.t/0.9),qe=tm*tm*(3-2*tm);
+    const P={...base,x:pv.x+(to.x-pv.x)*qe,y:pv.y+(to.y-pv.y)*qe,dir:base.dir};const mv=tm<1&&(Math.abs(to.x-pv.x)+Math.abs(to.y-pv.y))>2;if(mv)W.moving=true;
     const isAlive=step.alive.includes(n),isDead=step.dead.includes(n);if(!isAlive&&!(isDead&&team==='A'&&!food))continue;
     const img=getSprite(p,team==='A');let dx=0,dy=0,alpha=1,flash=false,glow=false,lying=isDead,dissolve=0,tint=null;
     const act=step.who.includes(n),lead=(step.lead||[]).includes(n),dir=P.dir;
     switch(step.anim){
-      case'enter':if(act){const q=Math.min(1,k*2);dx=(1-q)*(team==='A'?90:-140)}break;
-      case'lunge':if(act){dx=dir*22*Math.sin(Math.PI*Math.min(1,k/.7))}break;
+      case'enter':if(act){const q=Math.min(1,k*2);dx=(1-q)*(team==='A'?90:-140);if(q<1)W.moving=true}break;
+      case'lunge':if(act){dx=dir*10*Math.sin(Math.PI*Math.min(1,k/.7))}break;
       case'clash':{const ph=k*3,seg=Math.min(2,Math.floor(ph)),f=ph-seg,attTurn=seg!==1;
-        if((act&&attTurn)||(lead&&!attTurn))dx=dir*24*Math.sin(Math.PI*f);
+        if((act&&attTurn)||(lead&&!attTurn))dx=dir*10*Math.sin(Math.PI*f);
         if(((lead&&attTurn)||(act&&!attTurn))&&f>.4&&f<.8){flash=Math.floor(tt*24)%2===0;dx=(Math.floor(tt*40)%2?2:-2)}break}
       case'shake':if(act||lead)dx=Math.floor(tt*30)%2?2:-2;break;
       case'hurt':if(act){flash=k<.5&&Math.floor(tt*18)%2===0;dx=k<.35?(Math.floor(tt*40)%2?2:-2):0}break;
@@ -1116,7 +1158,9 @@ function drawFighters(step,k,tt){const S=slots();const prevHp=W.i>0?W.steps[W.i-
       case'power':if(act){glow=true;dy=-Math.abs(Math.sin(k*Math.PI*3))*3}break;
       case'win':if(act)dy=-Math.abs(Math.sin(k*Math.PI*5))*5;break}
     if(!step.anim||step.anim==='none'||step.anim==='idle')dy+=(team==='A'&&!isDead)?Math.round(Math.sin(tt*3+P.y)*0.6):0;
+    const walking=mv||(step.anim==='enter'&&act&&k<.5);if(walking)dy-=Math.abs(Math.sin(tt*16+P.x))*2.5;
     const w=32*P.s,h=32*P.s;let X=Math.round(P.x-w/2+dx),Y=Math.round(P.y-h+dy);
+    if(walking&&Math.floor(tt*12+P.x)%2){cx.fillStyle='rgba(235,225,200,.75)';cx.fillRect(Math.round(P.x-dir*10),Math.round(P.y-2),2,2);cx.fillRect(Math.round(P.x-dir*15),Math.round(P.y-5),1,1)}
     if(food&&!lying&&dissolve<1){cx.fillStyle='#cfcfcf';cx.beginPath();cx.ellipse(P.x+dx,P.y-2,w*.55,w*.16,0,0,7);cx.fill();cx.fillStyle='#fafafa';cx.beginPath();cx.ellipse(P.x+dx,P.y-3,w*.45,w*.11,0,0,7);cx.fill()}
     if(lying){cx.save();cx.translate(X+w/2,P.y-6);cx.rotate(-Math.PI/2*dir*-1);cx.globalAlpha=.85;cx.filter='grayscale(1) brightness(.8)';cx.drawImage(img,-h/2,-w/2,w,h);cx.restore();cx.filter='none';cx.globalAlpha=1}
     else if(dissolve>0){for(let yy=0;yy<32;yy++){const off=Math.round((Math.sin(yy*1.7+tt*20))*dissolve*12);cx.globalAlpha=1-dissolve;cx.drawImage(img,0,yy,32,1,X+off,Y+yy*P.s,w,P.s+.5)}
@@ -1133,7 +1177,7 @@ function render(){const step=W.steps[W.i];cx.clearRect(0,0,VW,VH);
   if(!step){cx.fillStyle='#000';cx.fillRect(0,0,VW,VH);return}
   const k=Math.min(1,W.t/step.dur),tt=performance.now()/1000;const food=fightRes&&fightRes.mode==='food';
   let arena=step.arena;if(step.anim==='worm'&&step.newArena)arena=k<.5?step.newArena.from:step.newArena.to;
-  cx.drawImage(background(arena,step.night),0,0);
+  {const bgc=background(arena,step.night),off=((W.scroll%(VW*2))+VW*2)%(VW*2);cx.drawImage(bgc,-off,0);cx.drawImage(bgc,VW*2-off,0)}
   drawFighters(step,k,tt);
   if(step.anim==='worm'){const a=Math.sin(k*Math.PI);for(let rr=0;rr<14;rr++){cx.strokeStyle=['#b04cff','#4ce1ff','#ffffff'][rr%3];cx.globalAlpha=a;cx.lineWidth=3;cx.beginPath();cx.arc(128,64,(rr*12+tt*60)%180,0,7);cx.stroke()}cx.globalAlpha=1}
   if(step.anim==='round'){ffWin(68,48,120,28);cx.font='12px "Press Start 2P", monospace';const tw=cx.measureText(step.text).width;txt(step.text,Math.round(128-tw/2),67,'#ffffff','12px "Press Start 2P", monospace')}
@@ -1152,6 +1196,7 @@ function render(){const step=W.steps[W.i];cx.clearRect(0,0,VW,VH);
 }
 function loop(now){const dt=Math.min(.1,(now-W.last)/1000);W.last=now;
   if(W.playing){const step=W.steps[W.i];W.t+=dt*(+$('#w-speed').value||1);
+    if(step){const sp=+$('#w-speed').value||1;if(W.moving)W.scroll+=(step.sdir||1)*-1*55*dt*sp*-1;else if(step.anim==='worm'||step.anim==='round')W.scroll+=90*dt*sp}
     if(step&&W.t>=step.dur+.25){if(W.i<W.steps.length-1){W.i++;W.t=0}else{W.playing=false;$('#w-play').textContent='Replay'}}}
   render();requestAnimationFrame(loop)}
 requestAnimationFrame(t=>{W.last=t;loop(t)});
