@@ -111,6 +111,9 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 .pill[data-state=ok]:before{background:var(--ok)}.pill[data-state=warn]:before{background:var(--gold)}
 .pill[data-state=ok]{color:var(--ink)}
 #serbar .sbb{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+#relay .steps{padding-left:20px;margin:8px 0}#relay .steps li{margin:6px 0}
+.lnk{display:inline-flex;align-items:center;min-height:36px;padding:4px 14px;border:1px solid var(--line);border-radius:8px;text-decoration:none;color:var(--ink);background:var(--card);font-weight:600}
+.lnk:hover{border-color:var(--gold)}
 #welcome{max-width:1240px;margin:12px auto 0;padding:0 16px}
 #welcome .card{border:2px solid var(--gold)}
 #welcome .big{font-family:"Press Start 2P",monospace;font-size:clamp(14px,4vw,20px);letter-spacing:2px;margin:6px 0 12px;word-break:break-all}
@@ -165,17 +168,64 @@ window.WEB_MODE=true;
     collection:p=>{const r=fs.collection(base()+p);const q=x=>({docs:x.docs.map(wrap),metadata:{fromCache:!!x.metadata.fromCache}});
       return{get:async()=>q(await r.get()),onSnapshot:cb=>r.onSnapshot(x=>cb(q(x)),()=>{})}}};
 
-  /* "Ask any AI" relay: shows the prompt to copy, takes the pasted answer */
-  let chain=Promise.resolve();
-  const keyGet=()=>ls.get('bs:aikey')||'';
-  window.bsHasKey=()=>!!keyGet();
-  async function askKey(prompt,kind){
-    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':keyGet(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-      body:JSON.stringify({model:kind==='json'?'claude-haiku-5-5':'claude-sonnet-5-5',max_tokens:kind==='json'?1500:4000,messages:[{role:'user',content:prompt}]})});
-    if(!r.ok)throw new Error('http '+r.status);
-    const j=await r.json(),t=(j.content||[]).map(b=>b.text||'').join('');
-    if(kind==='json'){const m=t.match(/\{[\s\S]*\}/);return JSON.parse(m?m[0]:t)}
-    return t.replace(/^```[a-z]*\n?|```$/g,'')}
+  /* ---- AI layer: your own API key (Claude, ChatGPT or Gemini), the connector, or fluid copy and paste ---- */
+  const esc2=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const PROV={
+    anthropic:{name:'Claude',key:'bs:aikey',fast:'claude-haiku-5-5',strong:'claude-sonnet-5-5',hint:'sk-ant-…',url:'https://console.anthropic.com/settings/keys'},
+    openai:{name:'ChatGPT',key:'bs:key:openai',fast:'gpt-4.1-mini',strong:'gpt-4.1',hint:'sk-…',url:'https://platform.openai.com/api-keys'},
+    gemini:{name:'Gemini',key:'bs:key:gemini',fast:'gemini-2.5-flash',strong:'gemini-2.5-pro',hint:'AIza…',url:'https://aistudio.google.com/apikey'}};
+  const provId=()=>{const p=ls.get('bs:prov');return PROV[p]?p:'anthropic'};
+  const keyOf=id=>ls.get(PROV[id].key)||'';
+  const keyGet=()=>keyOf(provId());
+  const modelFor=(id,tier)=>ls.get('bs:model:'+id)||(tier==='complex'?PROV[id].strong:PROV[id].fast);
+  window.bsHasKey=()=>!!keyGet();window.bsCallAI=(p,k,o)=>callAI(p,k,o);
+  let chain=Promise.resolve(),lastAns='';
+  const aiErr=(m,code)=>{const e=new Error(m);e.code=code||'ai_error';e.friendly=m;return e};
+  async function httpFail(r,id,model){let body='';try{body=await r.text()}catch(e){}let msg='';try{const j=JSON.parse(body);msg=(j.error&&(j.error.message||j.error))||j.message||''}catch(e){}
+    if(typeof msg!=='string')msg=JSON.stringify(msg);const N=PROV[id].name;
+    return aiErr(r.status===401||r.status===403?`${N} rejected the key (${r.status}). Check that it was pasted whole and is still active.`:r.status===429?`${N} says the key is rate limited or out of credit (429).`:r.status===404?`${N} doesn't know the model "${model}". Set a model name in AI settings.`:`${N} returned an error (${r.status}). ${msg.slice(0,200)}`,r.status===429?'rate_limited':'ai_http')}
+  async function readSSE(r,pick,onText){const rd=r.body.getReader(),dec=new TextDecoder();let buf='',full='';
+    for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
+      while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line.startsWith('data:'))continue;const d=line.slice(5).trim();if(!d||d==='[DONE]')continue;
+        try{const t=pick(JSON.parse(d));if(t){full+=t;onText&&onText({text:full})}}catch(e){}}}
+    return full}
+  async function callAI(prompt,kind,o){o=o||{};const id=provId(),key=keyGet(),model=modelFor(id,o.modelTier||(kind==='json'?'default':'complex')),stream=!!o.onText&&kind!=='json';let r;
+    try{
+      if(id==='anthropic'){
+        r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal:o.signal,headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+          body:JSON.stringify({model,max_tokens:kind==='json'?6000:8000,stream,messages:[{role:'user',content:prompt}]})});
+        if(!r.ok)throw await httpFail(r,id,model);
+        if(stream)return await readSSE(r,j=>j.type==='content_block_delta'&&j.delta&&j.delta.text,o.onText);
+        const j=await r.json();return(j.content||[]).map(b=>b.text||'').join('')}
+      if(id==='openai'){
+        const body={model,stream,messages:[{role:'user',content:prompt}]};if(kind==='json')body.response_format={type:'json_object'};
+        r=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',signal:o.signal,headers:{'content-type':'application/json',authorization:'Bearer '+key},body:JSON.stringify(body)});
+        if(!r.ok)throw await httpFail(r,id,model);
+        if(stream)return await readSSE(r,j=>j.choices&&j.choices[0]&&j.choices[0].delta&&j.choices[0].delta.content,o.onText);
+        const j=await r.json();return(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||''}
+      r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${stream?'streamGenerateContent?alt=sse&':'generateContent?'}key=${encodeURIComponent(key)}`,{method:'POST',signal:o.signal,headers:{'content-type':'application/json'},
+        body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:kind==='json'?{responseMimeType:'application/json'}:{}})});
+      if(!r.ok)throw await httpFail(r,id,model);
+      const gt=j=>((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||'').join('');
+      if(stream)return await readSSE(r,gt,o.onText);
+      return gt(await r.json())
+    }catch(e){if(e&&e.code)throw e;if(e&&e.name==='AbortError')throw aiErr('Cancelled','cancelled');throw aiErr(`Could not reach ${PROV[id].name}. You may be offline, or the browser blocked the request.`,'ai_net')}}
+  /* what each kind of prompt is, so the copy and paste window can name it and recognise a good answer */
+  function guess(p,kind){let m;
+    if(/choosing a random pick/.test(p))return{title:'Random pick',check:v=>!!v&&Array.isArray(v.picks)&&v.picks.length>0&&typeof v.picks[0]==='object'};
+    if(m=p.match(/The new pick is: "([^"]+)"/))return{title:'Stats for '+m[1],check:v=>!!v&&typeof v==='object'&&'str' in v};
+    if(/pixel artist/.test(p)&&/"sprites"/.test(p))return{title:'Sprites for several fighters',check:v=>!!v&&Array.isArray(v.sprites)};
+    if(/pixel artist/.test(p)){m=p.match(/Subject: ([^\n]{1,60})/);return{title:'Sprite'+(m?' for '+m[1].replace(/[.,].*$/,''):''),check:v=>!!v&&Array.isArray(v.rows)}}
+    if(/Rate this dish/.test(p)){m=p.match(/The dish: "([^"]+)"/);return{title:'Rate '+(m?m[1]:'a dish'),check:v=>!!v&&'str' in v}}
+    if(/continuity and canon editor/.test(p))return{title:'Check the story',check:t=>/\*\*(Team [AB] wins|Draw)/i.test(t)};
+    if(/Write a cinematic/.test(p))return{title:'Fight story',check:t=>/\*\*(Team [AB] wins|Draw)/i.test(t)};
+    return{title:kind==='json'?'Ask your AI':'Ask your AI for the story'}}
+  const looseJSON=t=>{t=String(t||'').trim();const m=t.match(/\{[\s\S]*\}/);t=m?m[0]:t;try{return JSON.parse(t)}catch(e){return JSON.parse(t.replace(/,\s*([}\]])/g,'$1'))}};
+  async function askKey(prompt,kind,o){const g=guess(prompt,kind);
+    for(let a=0;a<2;a++){const t=await callAI(a?prompt+'\n\nYour last answer could not be read. Reply with ONLY the JSON, no code fences, no commentary.':prompt,kind,o);
+      if(kind!=='json')return t.replace(/^```[a-z]*\n?|```$/g,'');
+      try{const v=looseJSON(t);if(!g.check||g.check(v))return v}catch(e){}}
+    throw aiErr("The AI's answer was not in the expected format.",'ai_format')}
   const connOn=()=>!!(window.CONNECTOR_URL&&ls.get('bs:conn')==='1'&&dbA);
   const parseAns=(t,kind)=>{t=String(t||'').trim();if(kind==='json'){const m=t.match(/\{[\s\S]*\}/);return JSON.parse(m?m[0]:t)}return t.replace(/^```[a-z]*\n?|```$/g,'')};
   /* connector mode: post the request, the user's own AI answers it through the connector */
@@ -192,54 +242,102 @@ window.WEB_MODE=true;
       if(v&&v.status==='answered'&&!closed){let a;try{a=parseAns(v.answer,kind)}catch(e){done();return relayManual(prompt,kind).then(res,rej)}done();res(a)}})})
       .catch(()=>{if(closed)return;done();relayManual(prompt,kind).then(res,rej)})})}
   window.bsAuto=()=>!!(keyGet()||connOn());
-  function relayOnce(prompt,kind){return keyGet()?askKey(prompt,kind).catch(()=>relayManual(prompt,kind)):connOn()?relayConn(prompt,kind):relayManual(prompt,kind)}
-  function relayManual(prompt,kind){return new Promise((res,rej)=>{
-    const d=document.createElement('div');d.id='relay';
-    d.innerHTML=`<div class="card"><h2>${kind==='json'?'Ask your AI':'Ask your AI for the story'}</h2>
-      <p class="muted">Copy this prompt into any AI chat (Claude, ChatGPT, Gemini…), then paste its whole answer below.</p>
-      <textarea readonly rows="8" class="rp"></textarea>
-      <div class="row" style="margin:8px 0 14px"><button class="pri cp">Copy prompt</button><span class="muted cpm"></span></div>
-      <label>The AI's answer<textarea rows="8" class="ra" placeholder="Paste the answer here"></textarea></label>
-      <div class="row" style="margin-top:10px"><button class="pri ok">Use this answer</button><button class="no">Cancel</button></div><div class="em"></div></div>`;
-    document.body.appendChild(d);const $$=s=>d.querySelector(s);$$('.rp').value=prompt;
-    $$('.cp').onclick=async()=>{try{await navigator.clipboard.writeText(prompt);$$('.cpm').textContent='Copied.'}catch(e){$$('.rp').select();$$('.cpm').textContent='Select the text and copy it.'}};
-    $$('.no').onclick=()=>{d.remove();rej({code:'cancelled'})};
-    $$('.ok').onclick=()=>{const t=$$('.ra').value.trim();if(!t){$$('.em').innerHTML='<div class="msg err">Paste the answer first.</div>';return}
-      if(kind==='json'){const m=t.match(/\{[\s\S]*\}/);try{const v=JSON.parse(m?m[0]:t);d.remove();res(v)}catch(e){$$('.em').innerHTML='<div class="msg err">That answer has no readable JSON. Ask the AI to reply with the JSON only.</div>'}}
-      else{d.remove();res(t.replace(/^```[a-z]*\n?|```$/g,''))}};})}
-  const relay=(p,k)=>{const r=chain.then(()=>relayOnce(p,k));chain=r.catch(()=>{});return r};
+  async function relayOnce(prompt,kind,o){
+    if(keyGet()){try{return await askKey(prompt,kind,o)}catch(e){if(e&&e.code==='cancelled'||(o&&o.background))throw e;return relayManual(prompt,kind,o,{note:((e&&e.friendly)||'The AI key did not work.')+' Here is copy and paste instead.'})}}
+    if(connOn())return relayConn(prompt,kind);
+    return relayManual(prompt,kind,o)}
+  /* copy and paste, made as smooth as a browser allows: the prompt is copied for you, the chat opens with it filled in,
+     and the answer is picked up from your clipboard when you come back to this tab */
+  function relayManual(prompt,kind,o,info){return new Promise((res,rej)=>{
+    const g=guess(prompt,kind),d=document.createElement('div');d.id='relay';
+    const q=encodeURIComponent(prompt),fits=prompt.length<6000;
+    d.innerHTML=`<div class="card"><h2>${esc2(g.title)}</h2>${info&&info.note?`<div class="msg err">${esc2(info.note)}</div>`:''}
+      <ol class="steps"><li><b>Copy the prompt.</b> <span class="cpm muted"></span></li>
+      <li><b>Paste it into an AI chat:</b> <span class="row" style="display:inline-flex;gap:6px;flex-wrap:wrap;vertical-align:middle">
+        <a class="lnk" target="_blank" rel="noopener" href="${fits?'https://claude.ai/new?q='+q:'https://claude.ai/new'}">Claude</a>
+        <a class="lnk" target="_blank" rel="noopener" href="${fits?'https://chatgpt.com/?q='+q:'https://chatgpt.com/'}">ChatGPT</a>
+        <a class="lnk" target="_blank" rel="noopener" href="https://gemini.google.com/app">Gemini</a></span></li>
+      <li><b>Copy the whole answer</b> and come back here. It is picked up by itself.</li></ol>
+      <div class="row" style="margin:8px 0"><button class="pri cp">Copy prompt again</button><button class="pa">Use what I copied</button></div>
+      <details><summary>Show the prompt or paste the answer by hand</summary>
+        <textarea readonly rows="5" class="rp" style="margin-top:8px"></textarea>
+        <label>The AI's answer<textarea rows="6" class="ra" placeholder="Paste the answer here"></textarea></label>
+        <div class="row" style="margin-top:8px"><button class="ok">Use this answer</button></div></details>
+      <p class="muted" style="font-size:14px;margin-top:10px">Faster: add your own API key under <a href="#" class="gs">AI settings</a> (Claude, ChatGPT or Gemini) and none of this is needed.</p>
+      <div class="row" style="margin-top:6px"><button class="no">Cancel</button></div><div class="em"></div></div>`;
+    document.body.appendChild(d);const $$=x=>d.querySelector(x),em=$$('.em');$$('.rp').value=prompt;
+    let used=false;
+    const cleanup=()=>{used=true;window.removeEventListener('focus',onBack);document.removeEventListener('visibilitychange',onBack);d.remove()};
+    const finish=v=>{lastAns=typeof v==='string'?v:JSON.stringify(v);cleanup();res(v)};
+    const accept=(t,force)=>{t=String(t||'').trim();if(!t)return;
+      if(kind==='json'){let v;try{v=looseJSON(t)}catch(e){return}if(g.check&&!g.check(v))return;return{v}}
+      if(!force&&g.check&&!g.check(t))return;if(t.length<(force?20:200))return;return{v:t.replace(/^```[a-z]*\n?|```$/g,'')}};
+    const grab=async fromBtn=>{if(used)return;let t='';try{t=await navigator.clipboard.readText()}catch(e){if(fromBtn)em.innerHTML='<div class="msg err">The browser blocked reading the clipboard. Open "paste the answer by hand" below and paste it there.</div>';return}
+      t=(t||'').trim();if(!t||t===prompt.trim()||t===lastAns)return fromBtn&&(em.innerHTML='<div class="msg err">The clipboard still has the prompt or an old answer. Copy the AI\'s reply first.</div>');
+      const a=accept(t,fromBtn);if(!a){if(fromBtn)em.innerHTML='<div class="msg err">What is on the clipboard does not look like the answer. Copy the AI\'s whole reply and try again.</div>';return}
+      finish(a.v)};
+    const onBack=()=>{if(document.visibilityState!=='hidden')setTimeout(()=>grab(false),250)};
+    window.addEventListener('focus',onBack);document.addEventListener('visibilitychange',onBack);
+    const doCopy=async()=>{try{await navigator.clipboard.writeText(prompt);$$('.cpm').textContent='Copied ✓'}catch(e){$$('.rp').closest('details').open=true;$$('.rp').select();$$('.cpm').textContent='Select the prompt below and copy it.'}};
+    $$('.cp').onclick=doCopy;$$('.pa').onclick=()=>grab(true);doCopy();
+    $$('.gs').onclick=e=>{e.preventDefault();aiSettings()};
+    $$('.no').onclick=()=>{cleanup();rej({code:'cancelled'})};
+    const useBox=()=>{const t=$$('.ra').value.trim();if(!t){em.innerHTML='<div class="msg err">Paste the answer first.</div>';return}
+      const a=accept(t,true);if(!a){em.innerHTML=`<div class="msg err">${kind==='json'?'That answer has no readable JSON in the expected shape. Ask the AI to reply with the JSON only.':'That does not look like the full answer yet.'}</div>`;return}finish(a.v)};
+    $$('.ok').onclick=useBox;$$('.ra').addEventListener('paste',()=>setTimeout(()=>{if(accept($$('.ra').value,false))useBox()},60))})}
+  const relay=(p,k,o)=>{if(keyGet())return relayOnce(p,k,o);const r=chain.then(()=>relayOnce(p,k,o));chain=r.catch(()=>{});return r};
   const flat=i=>typeof i==='string'?i:(i||[]).map(m=>m.content).join('\n\n');
-  const sample=async(input,opts)=>{const text=await relay(flat(input),'text');return{text,truncated:false}};
-  sample.json=async input=>relay(flat(input)+'\n\nReply with the JSON only, no other text.','json');
+  const sample=async(input,opts)=>{opts=opts||{};const text=await relay(flat(input),'text',opts);return{text,truncated:false}};
+  sample.json=async(input,opts)=>relay(flat(input)+'\n\nReply with the JSON only, no other text.','json',opts||{});
   sample.limits=async()=>({});
 
   /* edit reports: what people changed in the AI's stats (opt-in, no names) */
   window.bsReport=async(ai,fin,note)=>{if(ls.get('bs:share')!=='1'||!dbA)return;const ch={};
     ['name','universe','size','str','int','agi','spd','con','vit','armor','lives','dayMod','nightMod','aggression','traits','homes'].forEach(k=>{if(JSON.stringify(ai[k])!==JSON.stringify(fin[k]))ch[k]={ai:ai[k]??null,final:fin[k]??null}});
     try{await dbA.doc('reports/r'+Date.now().toString(36)+Math.floor(Math.random()*1e4)).set({pick:ai.name,note:String(note||'').slice(0,500),t:Date.now(),changed:Object.keys(ch).length,changes:ch})}catch(e){}};
+  function aiLabel(){const b=document.getElementById('s-ai');if(!b)return;b.textContent=keyGet()?'AI: '+PROV[provId()].name:connOn()?'AI: connector':'AI: copy and paste';b.title='Choose how the AI is reached'}
+  window.bsAiLabel=aiLabel;
   function aiSettings(){const d=document.createElement('div');d.id='relay';
     d.innerHTML=`<div class="card"><h2>AI settings</h2>
-      <p class="muted">Optional. Paste an Anthropic API key and the app asks the AI for you, with no copying and pasting. The key stays in this browser and is sent only to Anthropic. Lookups use a small, cheap model. Leave it empty to keep copy and paste.</p>
-      <label>Anthropic API key<input class="k" type="password" autocomplete="off" placeholder="${keyGet()?'A key is saved. Paste a new one to replace it.':'sk-ant-…'}"></label>
-      <label class="row" style="gap:8px;margin-top:10px"><input class="sh" type="checkbox" style="width:auto"> Share what I change in the AI's stats (no names) to help improve the app</label>
+      <p class="muted">The AI looks up stats, draws sprites and writes stories. With nothing set up the site walks you through copy and paste (it copies the prompt, opens a chat and picks the answer up from your clipboard). Add your own key and it all happens by itself, with the story streaming in as it is written. Keys stay in this browser and go only to the company you pick.</p>
+      <label>AI provider<select class="pv">${Object.keys(PROV).map(i=>`<option value="${i}">${PROV[i].name}</option>`).join('')}</select></label>
+      <label style="margin-top:10px">API key <a class="kl" target="_blank" rel="noopener" href="#">get one</a><input class="k" type="password" autocomplete="off"></label>
+      <label style="margin-top:10px">Model (optional, leave empty for the default)<input class="md" autocomplete="off"></label>
+      <div class="row" style="margin-top:10px"><button class="pri sv">Save</button><button class="ts">Test it</button><button class="rm">Remove key</button></div>
+      <label class="row" style="gap:8px;margin-top:14px"><input class="sh" type="checkbox" style="width:auto"> Share what I change in the AI's stats (no names) to help improve the app</label>
       ${window.CONNECTOR_URL?`<label class="row" style="gap:8px;margin-top:10px"><input class="cn" type="checkbox" style="width:auto"> Let my AI assistant answer through the connector (no key needed)</label>
       <p class="muted">Add this link once as a custom connector in your AI assistant (it is specific to this series): <code class="cu" style="word-break:break-all"></code> <button class="cc">Copy link</button></p>`:''}
-      <div class="row" style="margin-top:10px"><button class="pri sv">Save</button><button class="rm">Remove key</button><button class="rp2">Copy edit reports</button><button class="no x">Close</button></div><div class="em"></div></div>`;
-    document.body.appendChild(d);const $$=s=>d.querySelector(s);$$('.sh').checked=ls.get('bs:share')==='1';
+      <div class="row" style="margin-top:10px"><button class="rp2">Copy edit reports</button><button class="no x">Close</button></div><div class="em"></div></div>`;
+    document.body.appendChild(d);const $$=x=>d.querySelector(x),em=$$('.em');$$('.sh').checked=ls.get('bs:share')==='1';
+    const cur=()=>$$('.pv').value;
+    const sync=()=>{const id=cur(),P=PROV[id];$$('.k').value='';$$('.k').placeholder=keyOf(id)?'A key is saved. Paste a new one to replace it.':P.hint;$$('.kl').href=P.url;$$('.md').value=ls.get('bs:model:'+id)||'';$$('.md').placeholder=P.fast+' for lookups, '+P.strong+' for stories'};
+    $$('.pv').value=provId();sync();$$('.pv').onchange=sync;
     if(window.CONNECTOR_URL){const u=window.CONNECTOR_URL.replace(/\/$/,'')+'/mcp/'+code;$$('.cn').checked=ls.get('bs:conn')==='1';$$('.cu').textContent=u;
-      $$('.cc').onclick=async()=>{try{await navigator.clipboard.writeText(u);$$('.em').innerHTML='<div class="msg ok">Link copied.</div>'}catch(e){$$('.em').innerHTML='<div class="msg err">Select the link and copy it.</div>'}}}
-    $$('.sv').onclick=()=>{const k=$$('.k').value.trim();if(k)ls.set('bs:aikey',k);ls.set('bs:share',$$('.sh').checked?'1':'0');if($$('.cn'))ls.set('bs:conn',$$('.cn').checked?'1':'0');d.remove()};
-    $$('.rm').onclick=()=>{try{localStorage.removeItem('bs:aikey')}catch(e){}$$('.em').innerHTML='<div class="msg ok">Key removed.</div>'};
+      $$('.cc').onclick=async()=>{try{await navigator.clipboard.writeText(u);em.innerHTML='<div class="msg ok">Link copied.</div>'}catch(e){em.innerHTML='<div class="msg err">Select the link and copy it.</div>'}}}
+    const save=()=>{const id=cur(),k=$$('.k').value.trim();ls.set('bs:prov',id);if(k)ls.set(PROV[id].key,k);ls.set('bs:model:'+id,$$('.md').value.trim());ls.set('bs:share',$$('.sh').checked?'1':'0');if($$('.cn'))ls.set('bs:conn',$$('.cn').checked?'1':'0');aiLabel()};
+    $$('.sv').onclick=()=>{save();d.remove()};
+    $$('.rm').onclick=()=>{try{localStorage.removeItem(PROV[cur()].key)}catch(e){}sync();aiLabel();em.innerHTML='<div class="msg ok">Key removed.</div>'};
+    $$('.ts').onclick=async()=>{save();if(!keyGet()){em.innerHTML='<div class="msg err">Paste a key first.</div>';return}
+      em.innerHTML='<p class="muted">Testing…</p>';try{const t=await callAI('Reply with exactly the word OK.','text',{modelTier:'default'});em.innerHTML=/ok/i.test(t)?`<div class="msg ok">Works. ${esc2(PROV[provId()].name)} answered.</div>`:`<div class="msg err">It answered, but not as expected: ${esc2(t.slice(0,80))}</div>`}catch(e){em.innerHTML=`<div class="msg err">${esc2((e&&e.friendly)||'That did not work.')}</div>`}};
     $$('.x').onclick=()=>d.remove();
-    $$('.rp2').onclick=async()=>{if(!dbA){$$('.em').innerHTML='<div class="msg err">Reports need the series sync to be connected.</div>';return}
+    $$('.rp2').onclick=async()=>{if(!dbA){em.innerHTML='<div class="msg err">Reports need the series sync to be connected.</div>';return}
       try{const q=await dbA.collection('reports').get();const rows=q.docs.map(x=>x.data()).filter(Boolean).sort((a,b)=>a.t-b.t);
         const txt='Summarize these edit reports from a battle simulator. Each row is an AI-written stat block and what the user changed. List the picks edited most, which stats the AI gets wrong most often, and suggest changes to the stat prompt.\n\n'+rows.map(r=>JSON.stringify(r)).join('\n');
-        await navigator.clipboard.writeText(txt);$$('.em').innerHTML=`<div class="msg ok">Copied ${rows.length} reports. Paste them into an AI chat.</div>`}
-      catch(e){$$('.em').innerHTML='<div class="msg err">Could not copy the reports.</div>'}}}
+        await navigator.clipboard.writeText(txt);em.innerHTML=`<div class="msg ok">Copied ${rows.length} reports. Paste them into an AI chat.</div>`}
+      catch(e){em.innerHTML='<div class="msg err">Could not copy the reports.</div>'}}}
   document.addEventListener('DOMContentLoaded',()=>{const b=document.getElementById('s-ai');if(b)b.onclick=aiSettings});
 
   window.claude={use:async n=>n==='sample'?sample:n==='db'?(dbA||null):null};
 
+  /* team names: optional, chosen by the people in the series, shared through the series */
+  const NAMES_KEY='bs:names:'+code;let names={A:'',B:''};
+  try{const n=JSON.parse(ls.get(NAMES_KEY)||'{}');names={A:String(n.A||''),B:String(n.B||'')}}catch(e){}
+  function paintNames(){for(const t of ['A','B']){const el=document.getElementById('name'+t);if(!el)continue;el.textContent=names[t]||'tap to name';el.style.opacity=names[t]?'1':'.55'}}
+  if(dbA)try{dbA.doc('state/meta').onSnapshot(sn=>{const v=sn.exists&&sn.data();if(v){names={A:String(v.nameA||''),B:String(v.nameB||'')};ls.set(NAMES_KEY,JSON.stringify(names));paintNames()}})}catch(e){}
+  function editName(t){const el=document.getElementById('name'+t);if(!el||el.querySelector('input'))return;const i=document.createElement('input');i.value=names[t]||'';i.maxLength=24;i.placeholder='Team name';i.setAttribute('aria-label','Team '+t+' name');
+    i.style.cssText='width:150px;min-height:30px;padding:2px 8px;font-size:14px;color:#111;background:#fff;border:0;border-radius:6px;text-align:inherit';el.textContent='';el.appendChild(i);i.focus();i.select();
+    const done=()=>{names[t]=i.value.trim().slice(0,24);ls.set(NAMES_KEY,JSON.stringify(names));paintNames();if(dbA)try{dbA.doc('state/meta').set({nameA:names.A,nameB:names.B,at:Date.now()})}catch(e){}};
+    i.onkeydown=e=>{if(e.key==='Enter')i.blur();if(e.key==='Escape'){i.value=names[t]||'';i.blur()}};i.onblur=done}
   /* series gate and bar */
   const LIST_KEY='bs:list';
   const getList=()=>{try{const a=JSON.parse(ls.get(LIST_KEY)||'[]');return Array.isArray(a)?a.filter(x=>x&&clean(x.code).length>=12):[]}catch(e){return[]}};
@@ -270,16 +368,29 @@ window.WEB_MODE=true;
     $('#g-code').addEventListener('keydown',e=>{if(e.key==='Enter')$('#g-join').click()});
     $('#g-back').onclick=()=>{$('#gate').classList.add('hide');$('main').classList.remove('hide');$('nav').classList.remove('hide');$('#serbar').classList.remove('hide')};
     $('#s-code-btn').onclick=()=>copy(pretty(code),$('#s-code-btn b'),'Code copied');
-    $('#s-copy').onclick=()=>share($('#s-copy'));
+    const loadQR=()=>window.qrcode?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='qr.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});
+    const qrInto=async(img,url)=>{try{await loadQR();const q=qrcode(0,'M');q.addData(url);q.make();img.src=q.createDataURL(6,2)}catch(e){img.style.display='none'}};
+    const openInvite=()=>{const d=document.createElement('div');d.id='relay';
+      d.innerHTML=`<div class="card" style="max-width:460px"><h2>Invite a friend</h2><p class="muted">Anyone with this link or code joins the series and sees the same drafts and record, live.</p>
+        <div style="text-align:center"><img class="qr" alt="QR code for the invite link" width="200" height="200" style="image-rendering:pixelated;background:#fff;padding:6px;border-radius:8px"></div>
+        <div style="font-family:'Press Start 2P',monospace;font-size:13px;text-align:center;margin:10px 0;letter-spacing:1px">${pretty(code)}</div>
+        <input readonly class="lk" aria-label="Invite link" value="${linkOf(code)}">
+        <div class="row" style="margin-top:10px"><button class="pri cl">Copy link</button><button class="sh">Share…</button><button class="x">Close</button></div></div>`;
+      document.body.appendChild(d);const q=x=>d.querySelector(x);qrInto(q('.qr'),linkOf(code));
+      q('.cl').onclick=()=>copy(linkOf(code),q('.cl'),'Link copied');q('.sh').onclick=()=>share(q('.sh'));q('.x').onclick=()=>d.remove();q('.lk').onfocus=e=>e.target.select()};
+    $('#s-copy').onclick=openInvite;
     $('#s-leave').onclick=showGate;
     $('#pwa-inst').onclick=async()=>{if(!installEv)return;installEv.prompt();try{await installEv.userChoice}catch(e){}installEv=null;$('#pwa-inst').classList.add('hide')};
     if(installEv)$('#pwa-inst').classList.remove('hide');
     if(code&&qs.get('new')){$('#welcome').classList.remove('hide');$('#w-code').textContent=pretty(code);$('#w-link').value=linkOf(code);
-      $('#w-copy').onclick=()=>copy(linkOf(code),$('#w-copy'),'Link copied');$('#w-share').onclick=()=>share($('#w-share'));
+      qrInto($('#w-qr'),linkOf(code));$('#w-copy').onclick=()=>copy(linkOf(code),$('#w-copy'),'Link copied');$('#w-share').onclick=()=>share($('#w-share'));
       $('#w-x').onclick=()=>$('#welcome').classList.add('hide');
       try{history.replaceState(null,'',linkOf(code)+location.hash)}catch(e){}}
     window.addEventListener('online',setPill);
-    setPill()});
+    document.querySelectorAll('.hd .side').forEach(el=>{const t=el.classList.contains('r')?'B':'A';el.setAttribute('role','button');el.tabIndex=0;el.style.cursor='pointer';el.title='Tap to name Team '+t;
+      el.addEventListener('click',()=>editName(t));el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();editName(t)}})});
+    if(!code)document.querySelectorAll('.hd .side small').forEach(x=>x.textContent='');else paintNames();
+    setPill();aiLabel()});
 })();
 </script>
 
@@ -324,6 +435,7 @@ window.WEB_MODE=true;
   <h2>Your series is ready</h2>
   <p>Send this link to your friend. Anyone with it sees the same drafts and record, live. Keep the code safe: it is the only key.</p>
   <div class="big" id="w-code"></div>
+  <div style="margin:0 0 12px"><img id="w-qr" alt="QR code for the invite link" width="140" height="140" style="image-rendering:pixelated;background:#fff;padding:4px;border-radius:8px"></div>
   <div class="row"><input id="w-link" readonly aria-label="Invite link" style="flex:1 1 260px"><button class="pri" id="w-copy">Copy link</button><button id="w-share">Share…</button><button id="w-x">Got it</button></div>
 </div></div>
 <main>
@@ -412,6 +524,7 @@ window.WEB_MODE=true;
           <button class="pri" id="w-play">Play</button>
           <button id="w-next">Skip ahead</button>
           <button id="w-restart">Restart</button>
+          <button id="w-sound" aria-pressed="false" title="Chiptune sound effects">Sound: off</button>
           <label style="flex:0 0 140px">Speed<select id="w-speed"><option value="0.6">Slow</option><option value="1" selected>Normal</option><option value="1.8">Fast</option></select></label>
         </div>
         <div class="row" style="margin-top:10px">
@@ -678,33 +791,36 @@ INT = 0. aggression = 0. armor = 1. lives = 1.
 dayMod/nightMod = small bonus when it fits the time (breakfast foods +0.5 in the day, dinner foods +0.5 at night).
 homes = settings it fits (diner, kitchen table, beach, cafe).
 specials = optional, e.g. {"name":"Fresh from the oven","chance":0.5,"trigger":"phase","effect":"boost","value":1,"once":true}. Be accurate about real ingredients; don't invent toppings.`;
-$('#p-look').onclick=async()=>{const n=$('#p-name').value.trim();if(!n)return err('Type a pick first.');
-  if(!sample){$('#p-msg').innerHTML=`<div class="msg err">Fill in the stats by hand.</div>`;showForm(blankPick(n));return}
-  const btn=$('#p-look');btn.disabled=true;btn.textContent='Looking up…';$('#p-msg').innerHTML='<p class="muted">Waiting for the AI\'s stats…</p>';
-  const spriteP=autoSprites()?drawSprite({name:n,version:'prime version',universe:'',traits:''}).catch(()=>null):Promise.resolve(null);
+function statRules(){
   const others=draft.picks.map(p=>`${p.name} (Team ${p.team}${p.universe?', '+p.universe:''}): STR ${p.str} INT ${p.int} AGI ${p.agi} SPD ${p.spd} CON ${p.con}, VIT ${p.vit??5}`).join('\n')||'none yet';
-  const prompt=`You assign fight stats for a draft battle simulator. Draft: "${draft.name}". Format: ${draft.fmt}. ${draft.size?'Size slots: very small <5 lb, small 5-50 lb, medium 50-500 lb, large 500+ lb (adult body weight; a swarm is sized by one individual).':''}
+  return `You assign fight stats for a draft battle simulator. Draft: "${draft.name}". Format: ${draft.fmt}. ${draft.size?'Size slots: very small <5 lb, small 5-50 lb, medium 50-500 lb, large 500+ lb (adult body weight; a swarm is sized by one individual).':''}
 Draft rules: ${draft.extra||'standard'}. Each universe once: ${draft.uni}.${draft.uni&&draft.picks.some(x=>x.universe)?' Universes already used: '+[...new Set(draft.picks.map(x=>x.universe).filter(Boolean))].join(', ')+'. If the new pick is from one of these, reuse that exact label so the app can catch the repeat.':''}
 Power tier (integer, the biggest thing they can do at their canon prime, judged by feats not hype): ${TIERS.map((t,i)=>i+'='+t).join(', ')}.${capOf(draft)>=0?' This draft caps picks at tier '+capOf(draft)+' ('+TIERS[capOf(draft)]+'); rate honestly even if the pick is above the cap, the app will refuse it.':''}
 Always use the pick's canon PRIME version (peak power, iconic weapons, armor and abilities; no plot armor). For animals: one healthy prime adult (male if larger). No made-up boosts. Stay consistent with canon.
 House rulings to respect: Night King only hurt by Valyrian steel, dragonglass or comparable magic, immune to fire. Finn uses base gold sword; Magic Betty not GOLBetty. Batman base, no-kill code, preps counters. Dragonborn can pause time to heal so only one huge hit kills him. Meliodas stays dead. Naruto's Baryon Mode is one-time. Zombie Mountain immune to poison and head stabs. Rejuvenator banned. Baby dragons only as companions.
 ${isFood()?FOOD_GUIDE:STAT_GUIDE+'\n'+ANCHORS}
 Already drafted:
-${others}
-
-The new pick is: "${n}".
-Return JSON only: {"name": "short display name with version in parentheses if it matters", "version": "which prime version", "universe": "the franchise as one short common label ('Marvel', 'Star Wars', 'Dragon Ball'; never 'Marvel Cinematic Universe' or 'Marvel Comics'), or for animals a broad group like 'Big cats'", "tier": n, "size": ${draft.size?'"very small|small|medium|large"':'null'}, "str":n,"int":n,"agi":n,"spd":n,"con":n,"vit":n,"armor":n,"lives":n,"dayMod":n,"nightMod":n,"aggression":n,"homes":["2-3 home arenas/habitats as short place names"],"traits":"2-3 sentences of combat-relevant canon traits and weaknesses","specials":[...],"why":"one or two sentences on how you allocated the stats"}`;
-  try{const r=await sample.json(prompt,{modelTier:'default'});
-    const p=Object.assign(blankPick(n),r||{});if(!Array.isArray(p.specials))p.specials=[];if(!Array.isArray(p.homes))p.homes=[];
-    p.specials=p.specials.filter(s=>s&&s.name).map(s=>({name:String(s.name),chance:clamp(+s.chance||0,0,1),trigger:['phase','losing','death'].includes(s.trigger)?s.trigger:'phase',effect:['boost','revive','escape','flavor'].includes(s.effect)?s.effect:'flavor',value:+s.value||1,once:!!s.once}));
-    if(draft.size&&!SIZES.includes(p.size))p.size='medium';
-    p.tier=Number.isInteger(+r?.tier)&&+r.tier>=0&&+r.tier<TIERS.length?+r.tier:-1;
-    {const u=usedUni(p);if(u&&draft.uni)p.universe=u.universe}
-    p._ai=JSON.parse(JSON.stringify(p));pendingSprites.add(p);
+${others}`}
+function statSchema(){return `{"name": "short display name with version in parentheses if it matters", "version": "which prime version", "universe": "the franchise as one short common label ('Marvel', 'Star Wars', 'Dragon Ball'; never 'Marvel Cinematic Universe' or 'Marvel Comics'), or for animals a broad group like 'Big cats'", "tier": n, "size": ${draft.size?'"very small|small|medium|large"':'null'}, "str":n,"int":n,"agi":n,"spd":n,"con":n,"vit":n,"armor":n,"lives":n,"dayMod":n,"nightMod":n,"aggression":n,"homes":["2-3 home arenas/habitats as short place names"],"traits":"2-3 sentences of combat-relevant canon traits and weaknesses","specials":[...],"why":"one or two sentences on how you allocated the stats"}`}
+function statPrompt(n){return statRules()+`\n\nThe new pick is: "${n}".\nReturn JSON only: `+statSchema()}
+function buildPick(n,r){
+  const p=Object.assign(blankPick(n),r||{});if(!Array.isArray(p.specials))p.specials=[];if(!Array.isArray(p.homes))p.homes=[];
+  p.specials=p.specials.filter(s=>s&&s.name).map(s=>({name:String(s.name),chance:clamp(+s.chance||0,0,1),trigger:['phase','losing','death'].includes(s.trigger)?s.trigger:'phase',effect:['boost','revive','escape','flavor'].includes(s.effect)?s.effect:'flavor',value:+s.value||1,once:!!s.once}));
+  if(draft.size&&!SIZES.includes(p.size))p.size='medium';
+  p.tier=Number.isInteger(+r?.tier)&&+r.tier>=0&&+r.tier<TIERS.length?+r.tier:-1;
+  {const u=usedUni(p);if(u&&draft.uni)p.universe=u.universe}
+  p._ai=JSON.parse(JSON.stringify(p));return p}
+function pickWarnings(p){const u=draft.uni&&usedUni(p),cap=capOf(draft),w=[];if(u)w.push(`Heads up: ${u.name} already used the ${u.universe} universe, so this pick will be refused.`);if(cap>=0&&p.tier>cap)w.push(`Heads up: rated ${TIERS[p.tier]} level, above the ${TIERS[cap]}-level cap, so this pick will be refused.`);return w}
+$('#p-look').onclick=async()=>{const n=$('#p-name').value.trim();if(!n)return err('Type a pick first.');
+  if(!sample){$('#p-msg').innerHTML=`<div class="msg err">Fill in the stats by hand.</div>`;showForm(blankPick(n));return}
+  const btn=$('#p-look');btn.disabled=true;btn.textContent='Looking up…';$('#p-msg').innerHTML='<p class="muted">Waiting for the AI\'s stats…</p>';
+  const spriteP=autoSprites()?drawSprite({name:n,version:'prime version',universe:'',traits:''}).catch(()=>null):Promise.resolve(null);
+  try{const r=await sample.json(statPrompt(n),{modelTier:'default'});
+    const p=buildPick(n,r);pendingSprites.add(p);
     spriteP.then(sp=>{pendingSprites.delete(p);if(sp)p.sprite=sp;
       if(draft&&draft.picks.includes(p)){if(sp){saveDraft();spriteCache.clear();renderDraft()}else queueSprite(p)}
       else if(pending===p)showPreview(p)});
-    {const u=draft.uni&&usedUni(p),cap=capOf(draft),w=[];if(u)w.push(`Heads up: ${u.name} already used the ${u.universe} universe, so this pick will be refused.`);if(cap>=0&&p.tier>cap)w.push(`Heads up: rated ${TIERS[p.tier]} level, above the ${TIERS[cap]}-level cap, so this pick will be refused.`);
+    {const w=pickWarnings(p);
       $('#p-msg').innerHTML=(w.length?`<div class="msg err">${w.map(esc).join('<br>')}</div>`:'')+'<p class="muted">Check the stats, change anything you disagree with, then confirm.</p>'}showForm(p);
   }catch(e){$('#p-msg').innerHTML=`<div class="msg err">${esc(e&&(e.code==='rate_limited'||e.code==='cancelled')?'The lookup was cancelled. Enter the stats by hand or try again.':e&&e.code==='not_granted'?'Claude lookups were not allowed. You can enter stats by hand.':'The lookup failed. Try again, or enter the stats by hand.')}</div>`;}
   btn.disabled=false;btn.textContent='Look up stats';};
@@ -973,29 +1089,28 @@ $('#p-rand').onclick=async()=>{
     const unis=[...new Set(draft.picks.map(x=>x.universe).filter(Boolean))],cap=capOf(draft);
     const cats=isFood()?['breakfast','lunch','dinner','dessert','snacks','street food','fast food','home cooking','foods from other countries']:draft.fmt==='animals'?['mammals','birds','reptiles','fish and sea life','insects and arachnids','prehistoric animals','amphibians','predators','unusual animals']:['video games','anime and manga','comics','movies','TV shows','books and fantasy','mythology and legends','cartoons','tabletop and card games'];
     const cat=cats[Math.floor(rnd()*cats.length)];
-    msg.innerHTML='<p class="muted">Choosing a random pick that fits the rules…</p>';
-    const r=await sample.json(`You are choosing a random pick for a draft battle simulator. Draft: "${draft.name}". Format: ${draft.fmt}. Draft rules: ${draft.extra||'standard'}. Team ${team} is picking now.
-${isFood()?'This is a food draft: give specific dishes with exact toppings or preparation.':''}
-Constraints (every pick must satisfy all of them):
+    msg.innerHTML='<p class="muted">Choosing a random pick and rating it…</p>';
+    const r=await sample.json(`You are choosing a random pick for a draft battle simulator AND rating it, in one answer. Team ${team} is picking now.
+Choose 3 different candidates in order of preference (the app falls back to the next if one breaks a rule). Constraints for every candidate:
 - Not already drafted: ${draft.picks.map(p=>p.name).join(', ')||'nobody yet'}.
-${draft.uni?'- Each universe once. Universes already used: '+(unis.join(', ')||'none')+'. Each of your picks must come from a different universe, and none from a used one.':''}
+${draft.uni?'- Each universe once. Universes already used: '+(unis.join(', ')||'none')+'. Each candidate must come from a different universe, and none from a used one.':''}
 ${cap>=0?'- Power cap: nothing stronger than '+TIERS[cap]+' level at its canon prime.':''}
 ${draft.size&&open.length?'- Size slot: needs a '+open.join(' or ')+' animal (adult body weight; very small <5 lb, small 5-50 lb, medium 50-500 lb, large 500+ lb).':''}
 Be genuinely random and varied, not just the most famous names. This time lean toward: ${cat}. Random seed: ${Math.floor(rnd()*1e6)}.
-Give 4 different candidates in order of preference, so the app can fall back if one is refused.
-Return JSON only: {"picks":["name, with the version in parentheses if it matters", "...", "...", "..."]}`,{modelTier:'default'});
-    const names=((r&&r.picks)||[]).filter(x=>typeof x==='string'&&x.trim()).slice(0,4);
-    if(!names.length)throw new Error('none');
+
+Then rate each candidate with these rules.
+${statRules()}
+
+Return JSON only: {"picks":[${statSchema()}, ${statSchema()}, ${statSchema()}]}`,{modelTier:'default'});
+    const list=((r&&r.picks)||[]).filter(x=>x&&typeof x==='object'&&typeof x.name==='string'&&x.name.trim()).slice(0,3);
+    if(!list.length)throw new Error('none');
     const before=draft.picks.length;
-    for(const n of names){if(draft.dup&&draft.picks.some(x=>norm(x.name)===norm(n)))continue;
-      $('#p-name').value=n;msg.innerHTML=`<p class="muted">Trying ${esc(n)}…</p>`;
-      await $('#p-look').onclick();
-      if(!pending)continue;
-      confirmPick();
-      if(draft.picks.length>before){const p=draft.picks[draft.picks.length-1];$('#p-msg').innerHTML=`<div class="msg ok">Random pick: ${esc(p.name)} went to Team ${p.team}. Use Undo if you don't like it.</div>`;return}}
+    for(const blk of list){const n=blk.name.trim();if(draft.dup&&draft.picks.some(x=>norm(x.name)===norm(n)))continue;
+      const p=buildPick(n,blk);$('#p-name').value=n;showForm(p);confirmPick();
+      if(draft.picks.length>before){const q=draft.picks[draft.picks.length-1];if(autoSprites())queueSprite(q);$('#p-msg').innerHTML=`<div class="msg ok">Random pick: ${esc(q.name)} went to Team ${q.team}. Use Undo if you don't like it.</div>`;return}}
     $('#p-form').classList.add('hide');pending=null;
     msg.innerHTML='<div class="msg err">None of the random picks fit the rules. Try again.</div>'
-  }catch(e){msg.innerHTML='<div class="msg err">The random pick failed. Try again or type a name.</div>'}
+  }catch(e){msg.innerHTML=`<div class="msg err">${esc(e&&e.code==='cancelled'?'The random pick was cancelled.':'The random pick failed. Try again or type a name.')}</div>`}
   finally{btn.disabled=false;btn.textContent='Add random pick'}};
 let storyCtl=null;
 $('#f-edit').onclick=()=>{if(!fightRes)return;const b=$('#f-edit');
@@ -1027,7 +1142,7 @@ $('#f-write').onclick=async()=>{if(!sample||!fightRes)return;const b=$('#f-write
     fightRes.story=res.text;saveDraft();$('#f-story').innerHTML=md(res.text);
     if(!res.truncated&&fightRes.mode!=='food'&&(typeof window.bsAuto!=='function'||window.bsAuto())){
       b.textContent='Checking continuity…';$('#f-msg').innerHTML='<p class="muted">A second pass is checking the story for invented gear, broken canon and unexplained events…</p>';
-      try{const rv=await sample(reviewPrompt(res.text),{modelTier:'complex',signal:ctl.signal,onText:({text})=>{if(fightRes===run)$('#f-story').innerHTML=md(text)}});
+      try{const rv=await sample(reviewPrompt(res.text),{modelTier:'complex',background:true,signal:ctl.signal,onText:({text})=>{if(fightRes===run)$('#f-story').innerHTML=md(text)}});
         if(fightRes!==run)return;
         if(rv&&rv.text&&!rv.truncated&&rv.text.length>res.text.length*0.7&&/\*\*(Team [AB] wins|Draw)\.?\*\*/.test(rv.text)){fightRes.story=rv.text;saveDraft()}
         $('#f-story').innerHTML=md(fightRes.story);$('#f-msg').innerHTML=''
@@ -1077,13 +1192,29 @@ function cleanSprite(r){if(!r||typeof r!=='object')return null;const pal={};cons
   let rows=Array.isArray(r.rows)?r.rows.map(x=>String(x)):[];if(rows.length<16)return null;
   rows=rows.slice(0,32).map(x=>(x+'.'.repeat(32)).slice(0,32));while(rows.length<32)rows.unshift('.'.repeat(32));
   return{pal,rows}}
+const SPRITE_STYLE=`in the style of SNES-era Final Fantasy (Final Fantasy VI) battle sprites: detailed, rich 16-bit shading, side view like the FF party and monster sprites.`;
+const SPRITE_SPEC=`Make it as ACCURATE and recognizable as possible: its real/canon colors, body shape, markings, iconic weapon, armor, outfit or features. Prime version.
+Canvas: exactly 32x32 pixels. Full body, side or three-quarter view, FACING RIGHT, centered horizontally, feet/base on row 30-31, filling most of the canvas. 1-pixel dark outline around the silhouette, 2-3 shades per color for shading, light source top-left. Transparent background.`;
+const subjectOf=p=>`${p.name}${p.version?' ('+p.version+')':''}${p.universe?', from '+p.universe:''}. ${p.traits||''}`;
 async function drawSprite(p){
-  const prompt=`You are a pixel artist making a battle sprite in the style of SNES-era Final Fantasy (Final Fantasy VI) battle sprites: detailed, rich 16-bit shading, side view like the FF party and monster sprites.${isFood()?' This subject is a food dish: draw it on its plate or in its container, appetizing and accurate to its real ingredients.':''}
-Subject: ${p.name}${p.version?' ('+p.version+')':''}${p.universe?', from '+p.universe:''}. ${p.traits||''}
-Make it as ACCURATE and recognizable as possible: its real/canon colors, body shape, markings, iconic weapon, armor, outfit or features. Prime version.
-Canvas: exactly 32x32 pixels. Full body, side or three-quarter view, FACING RIGHT, centered horizontally, feet/base on row 30-31, filling most of the canvas. 1-pixel dark outline around the silhouette, 2-3 shades per color for shading, light source top-left. Transparent background.
+  const prompt=`You are a pixel artist making a battle sprite ${SPRITE_STYLE}${isFood()?' This subject is a food dish: draw it on its plate or in its container, appetizing and accurate to its real ingredients.':''}
+Subject: ${subjectOf(p)}
+${SPRITE_SPEC}
 Return JSON only: {"palette":{"a":"#rrggbb", "b":"#rrggbb", ... up to 16 entries, single lowercase letters a-p},"rows":[32 strings, each exactly 32 characters, using "." for transparent and palette letters for colors]}`;
-  const r=await sample.json(prompt,{modelTier:'complex'});const sp=cleanSprite(r);if(!sp)throw new Error('bad sprite');return sp}
+  const r=await sample.json(prompt,{modelTier:'complex',background:true});const sp=cleanSprite(r);if(!sp)throw new Error('bad sprite');return sp}
+/* copy and paste mode: draw a few sprites per prompt so each round trip counts */
+async function batchSprites(need){
+  for(let i=0;i<need.length;i+=3){const chunk=need.slice(i,i+3);chunk.forEach(p=>spriteJobs.add(p.id));spriteStatus();let stop=false;
+    try{const r=await sample.json(`You are a pixel artist making ${chunk.length} battle sprites ${SPRITE_STYLE}${isFood()?' The subjects are food dishes: draw each on its plate or in its container, appetizing and accurate to its real ingredients.':''}
+Subjects, in order:
+${chunk.map((p,j)=>(j+1)+'. '+subjectOf(p)).join('\n')}
+For EVERY subject: ${SPRITE_SPEC}
+Return JSON only: {"sprites":[{"name":"the subject's exact name","palette":{"a":"#rrggbb", ... up to 16 entries, single lowercase letters a-p},"rows":[32 strings, each exactly 32 characters, using "." for transparent and palette letters for colors]}, ...one object per subject, in the same order]}`,{modelTier:'complex'});
+      const arr=(r&&Array.isArray(r.sprites))?r.sprites:[];
+      chunk.forEach((p,j)=>{const sp=cleanSprite(arr.find(x=>x&&norm(x.name)===norm(p.name))||arr[j]),live=draft&&draft.picks.find(x=>x.id===p.id);if(sp&&live)live.sprite=sp});
+      saveDraft();spriteCache.clear();renderDraft()}
+    catch(e){if(e&&e.code==='cancelled')stop=true;else $('#w-msg').innerHTML='<div class="msg err">Some sprites did not come out right. Press Draw missing sprites to try the rest again.</div>'}
+    chunk.forEach(p=>spriteJobs.delete(p.id));spriteStatus();if(stop)break}}
 /* On the hosted site, sprites draw by themselves while drafting only when an API key is saved (no popups). Otherwise use the Draw missing sprites button. */
 function autoSprites(){return !window.WEB_MODE||!!(window.bsHasKey&&window.bsHasKey())}
 /* sprite agents: up to 3 Claude calls draw sprites at once, in the background */
@@ -1099,7 +1230,10 @@ function pumpSprites(){while(spriteActive<SPRITE_AGENTS&&spriteQueue.length){con
   spriteStatus()}
 function drawMissing(force){if(!draft)return;
   if(!sample){$('#w-msg').innerHTML='<div class="msg err">Sprites are off, so fighters use simple placeholder sprites.</div>';return}
-  if(force)queueSprite(force,true);else draft.picks.forEach(p=>queueSprite(p))}
+  if(force){queueSprite(force,true);return}
+  const need=draft.picks.filter(p=>!p.sprite&&!spriteJobs.has(p.id));
+  if(window.WEB_MODE&&window.bsAuto&&!window.bsAuto()&&need.length>1){batchSprites(need);return}
+  draft.picks.forEach(p=>queueSprite(p))}
 function spriteStatus(){if(!draft)return;const n=draft.picks.filter(p=>p.sprite).length,busy=spriteJobs.size;$('#w-status').textContent=`Sprites ready: ${n} of ${draft.picks.length}${busy?` · ${busy} being drawn`:''}`;
   $('#w-pick').innerHTML=draft.picks.map((p,i)=>`<option value="${i}">${esc(p.name)} (Team ${p.team})</option>`).join('');
   $('#w-draw').classList.toggle('hide',!sample||n+busy>=draft.picks.length);$('#w-redraw').disabled=!sample}
@@ -1255,7 +1389,28 @@ function drawFighters(step,k,tt){const S=slots();W.moving=false;const prevHp=W.i
         cx.strokeStyle='#ffe060';cx.lineWidth=1;cx.beginPath();cx.moveTo(X+w*(.9-q*.3),Y+h*.15);cx.lineTo(X+w*(.4-q*.3),Y+h*.85);cx.stroke()}}
     const d=(prevHp[n]??100)-(step.hp[n]??100);if(d>0&&k>.15)nums.push({x:X+w/2,y:Y,v:food?`-${Math.round(d)}%`:String(Math.round(d*maxHP(p)/100)),k})}
   for(const m of nums){const q=Math.min(1,(m.k-.15)/.5);const by=-Math.abs(Math.sin(q*Math.PI*1.5))*10*(1-q*.5);cx.font=FONT;const tw=cx.measureText(m.v).width;txt(m.v,Math.round(m.x-tw/2),Math.round(m.y+6+by),'#ffffff')}}
+/* chiptune sound effects (off until you turn them on) */
+const SND={on:false,ctx:null};
+function sndInit(){if(!SND.ctx){const AC=window.AudioContext||window.webkitAudioContext;if(AC)SND.ctx=new AC()}if(SND.ctx&&SND.ctx.state==='suspended')SND.ctx.resume()}
+function tone(f0,f1,dur,type,vol,delay){const c=SND.ctx;if(!c)return;const t=c.currentTime+(delay||0),o=c.createOscillator(),g=c.createGain();o.type=type||'square';o.frequency.setValueAtTime(f0,t);if(f1)o.frequency.exponentialRampToValueAtTime(f1,t+dur);
+  g.gain.setValueAtTime(vol||.05,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+dur+.03)}
+function noise(dur,vol,delay){const c=SND.ctx;if(!c)return;const n=Math.floor(c.sampleRate*dur),b=c.createBuffer(1,n,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
+  const s=c.createBufferSource(),g=c.createGain();s.buffer=b;g.gain.value=vol||.08;s.connect(g);g.connect(c.destination);s.start(c.currentTime+(delay||0))}
+function sfx(step){if(!SND.on||!SND.ctx||!step)return;const sp=+$('#w-speed').value||1,at=f=>f*step.dur/sp;
+  switch(step.anim){
+    case'enter':[0,1,2].forEach(i=>tone(330*Math.pow(1.26,i),0,.12,'square',.04,i*.11));break;
+    case'round':tone(523,0,.1,'square',.05);tone(784,0,.2,'square',.05,.12);break;
+    case'clash':[0,1,2].forEach(i=>{const t=at((i+.5)/3);noise(.1,.13,t);tone(180,70,.12,'square',.05,t)});break;
+    case'lunge':tone(300,500,.1,'square',.04);break;
+    case'hurt':tone(260,110,.22,'sawtooth',.05);noise(.08,.08);break;
+    case'faint':tone(340,60,.75,'triangle',.07);break;
+    case'power':[0,1,2,3].forEach(i=>tone(392*Math.pow(1.19,i),0,.1,'square',.04,i*.08));break;
+    case'worm':tone(160,1400,1.3,'sawtooth',.04);break;
+    case'flee':tone(700,180,.35,'square',.04);break;
+    case'win':[523,659,784,1047].forEach((f,i)=>tone(f,0,.22,'square',.05,i*.17));break;
+    case'shake':noise(.25,.07);break}}
 function render(){const step=W.steps[W.i];cx.clearRect(0,0,VW,VH);
+  if(W.sfxI!==W.i){W.sfxI=W.i;if(step&&W.playing)sfx(step)}
   if(!step){cx.fillStyle='#000';cx.fillRect(0,0,VW,VH);return}
   const k=Math.min(1,W.t/step.dur),tt=performance.now()/1000;const food=fightRes&&fightRes.mode==='food';
   let arena=step.arena;if(step.anim==='worm'&&step.newArena)arena=k<.5?step.newArena.from:step.newArena.to;
@@ -1325,6 +1480,7 @@ $('#x-paste').onclick=()=>importSeries($('#x-text').value);
 $('#x-dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({kind:'battle-sim-series',v:1,record},null,1)],{type:'application/json'}));a.download='battle-simulator-series.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
 document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||(location.hash||'#draft')!=='#fight')return;const t=e.target;if(t&&/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(t.tagName)||(t&&t.isContentEditable))return;
   if(e.key===' '){e.preventDefault();$('#w-play').click()}else if(e.key==='ArrowRight'){$('#w-next').click()}else if(e.key==='r'||e.key==='R'){$('#w-restart').click()}});
+$('#w-sound').onclick=()=>{SND.on=!SND.on;if(SND.on){sndInit();tone(660,0,.08,'square',.05);tone(990,0,.12,'square',.05,.09)}$('#w-sound').textContent='Sound: '+(SND.on?'on':'off');$('#w-sound').setAttribute('aria-pressed',SND.on?'true':'false');try{localStorage.setItem('bs:snd',SND.on?'1':'0')}catch(e){}};
 $('#w-play').title='Play or pause (Space)';$('#w-next').title='Next moment (Right arrow)';$('#w-restart').title='Restart (R)';
 $('#x-file').onchange=async e=>{const f=e.target.files[0];if(f)importSeries(await f.text())};
 async function saveEntry(e){LS.set('record',record);if(db){try{await db.doc('fights/'+e.id).set(e)}catch(x){}}}

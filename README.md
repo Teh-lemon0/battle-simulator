@@ -8,7 +8,8 @@ A draft battle simulator you can run with friends in the browser. No accounts, n
 - A SNES-style pixel battle replay where fighters walk up to each other over a scrolling background (Space plays or pauses, Right arrow skips ahead)
 - Series codes: start a series, send the invite link, and everyone with it sees the same drafts and record live. Several series can be kept on one device, each with a private nickname
 - Works offline once opened and can be installed like an app (Install button, or Share, Add to Home Screen on iPhone)
-- Bring your own AI: stat lookups, sprites and stories show a prompt to copy into any AI chat, then you paste the answer back. Or open AI settings and paste an Anthropic API key (kept in the browser), or use the connector, so the app asks for you
+- Bring your own AI, three ways. Copy and paste is made smooth: the prompt is copied for you, one click opens Claude or ChatGPT with it filled in, and the answer is picked up from your clipboard when you return (random picks and sprites take one round trip instead of several). Or add your own Claude, ChatGPT or Gemini key in AI settings (kept in the browser) and everything happens by itself with stories streaming in. Or use the connector.
+- Optional team names per series, a QR code for the invite link, and chiptune sound effects in the replay
 - Download or copy a whole series or any single writeup
 - Optional edit reports: people can opt in to share what they change in the AI's stat blocks (no names)
 
