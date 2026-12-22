@@ -2,10 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Battle Simulator</title>
+<meta name="theme-color" content="#121419">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Battle Sim">
+<meta property="og:title" content="Battle Simulator">
+<meta property="og:description" content="Draft teams, roll real fights and keep a shared series record with a friend. No accounts.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%278%27 height=%2716%27 fill=%27%232a6fe0%27/%3E%3Crect x=%278%27 width=%278%27 height=%2716%27 fill=%27%23d63c2c%27/%3E%3C/svg%3E">
-<meta name="description" content="A battle simulator for 5v5 snake drafts between two teams. Draft fighters or animals into size slots, let an AI assign stats for strength, intelligence, agility, speed and constitution, then run a fight decided by real random rolls. It writes a cinematic, spoiler-free fight story with a full roll table and keeps the series record, like a fantasy draft scoreboard.">
+<meta name="description" content="A battle simulator for 5v5 snake drafts between two teams. Draft fighters or animals into size slots, let an AI assign stats for strength, intelligence, agility, speed, constitution and vitality, then run a fight decided by real random rolls. It writes a cinematic, spoiler-free fight story with a full roll table and keeps the series record, like a fantasy draft scoreboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
@@ -94,6 +101,26 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 <style>
 #relay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:50;padding:16px}
 #relay .card{max-width:760px;width:100%;max-height:92vh;overflow:auto}
+#serbar{max-width:1240px;margin:10px auto 0;padding:0 16px}
+#serbar .sb{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 10px}
+#serbar button{min-height:36px;padding:4px 12px;font-size:14px}
+#serbar .sc{display:inline-flex;gap:8px;align-items:center;border-color:transparent;background:transparent;padding-inline:6px}
+#serbar .sc b{font-family:"Press Start 2P",monospace;font-size:11px;letter-spacing:1px;font-weight:400}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--bg);color:var(--mute)}
+.pill:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mute)}
+.pill[data-state=ok]:before{background:var(--ok)}.pill[data-state=warn]:before{background:var(--gold)}
+.pill[data-state=ok]{color:var(--ink)}
+#serbar .sbb{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+#welcome{max-width:1240px;margin:12px auto 0;padding:0 16px}
+#welcome .card{border:2px solid var(--gold)}
+#welcome .big{font-family:"Press Start 2P",monospace;font-size:clamp(14px,4vw,20px);letter-spacing:2px;margin:6px 0 12px;word-break:break-all}
+.sitem{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.sitem input{flex:1 1 160px}
+.sitem code{font-family:"Press Start 2P",monospace;font-size:10px;color:var(--mute)}
+.sitem.cur{outline:2px solid var(--gold);outline-offset:2px;border-radius:8px}
+#gate{padding:0 16px}#gate details{margin-top:16px}#gate summary{cursor:pointer;font-weight:600}
+#gate ol{padding-left:20px;margin:8px 0}
+@media(max-width:600px){#serbar .sbb{margin-left:0;width:100%}#serbar .sbb button{flex:1}}
 #relay textarea{font-size:14px}
 </style>
 <script>
@@ -112,8 +139,21 @@ window.WEB_MODE=true;
   if(!code)code=saved;
   if(code&&code.length<12)code='';
   const cfg=window.FIREBASE_CONFIG;
-  let fs=null;
-  if(code&&cfg&&cfg.projectId&&window.firebase){try{firebase.initializeApp(cfg);fs=firebase.firestore()}catch(e){fs=null}}
+  let fs=null;const net={live:false};
+  if(code&&cfg&&cfg.projectId&&window.firebase){try{firebase.initializeApp(cfg);fs=firebase.firestore();
+    try{fs.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
+    fs.doc('series/'+code+'/state/current').onSnapshot({includeMetadataChanges:true},sn=>{net.live=!sn.metadata.fromCache;setPill()},()=>{net.live=false;setPill()})}catch(e){fs=null}}
+  function setPill(){const el=document.getElementById('s-sync');if(!el)return;let t,st,ti;
+    if(!fs){t='Local only';st='';ti=cfg&&cfg.projectId?'Could not reach the sync service. Everything is saved in this browser only.':'Sync is not set up on this site, so everything is saved in this browser only.'}
+    else if(!navigator.onLine){t='Offline';st='warn';ti='You are offline. Changes are saved here and sync when you reconnect.'}
+    else if(net.live){t='Live';st='ok';ti='Synced live with everyone using this series code.'}
+    else{t='Connecting…';st='warn';ti='Connecting to the series.'}
+    el.textContent=t;el.dataset.state=st;el.title=ti}
+  window.addEventListener('online',setPill);window.addEventListener('offline',setPill);
+  if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+  let installEv=null;
+  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEv=e;const b=document.getElementById('pwa-inst');if(b)b.classList.remove('hide')});
+  window.addEventListener('appinstalled',()=>{installEv=null;const b=document.getElementById('pwa-inst');if(b)b.classList.add('hide')});
 
   /* Firestore adapter with the same shape the app uses */
   const base=()=>'series/'+code+'/';
@@ -201,18 +241,45 @@ window.WEB_MODE=true;
   window.claude={use:async n=>n==='sample'?sample:n==='db'?(dbA||null):null};
 
   /* series gate and bar */
+  const LIST_KEY='bs:list';
+  const getList=()=>{try{const a=JSON.parse(ls.get(LIST_KEY)||'[]');return Array.isArray(a)?a.filter(x=>x&&clean(x.code).length>=12):[]}catch(e){return[]}};
+  const putList=a=>ls.set(LIST_KEY,JSON.stringify(a.slice(0,30)));
   document.addEventListener('DOMContentLoaded',()=>{
     const $=s=>document.querySelector(s);
-    if(!code){$('#gate').classList.remove('hide');document.querySelector('main').classList.add('hide');document.querySelector('nav').classList.add('hide')}
-    else{$('#serbar').classList.remove('hide');$('#s-code').textContent=pretty(code);
-      $('#s-sync').textContent=fs?'· synced live with everyone using this code':(cfg&&cfg.projectId?'· could not connect, saving in this browser only':'· sync is not set up on this site yet, saving in this browser only')}
-    const go=c=>{location.href=location.pathname+'?series='+c+'#draft'};
-    $('#g-new').onclick=()=>go(newCode());
-    $('#g-join').onclick=()=>{const c=clean($('#g-code').value);if(c.length<12){$('#g-msg').innerHTML='<div class="msg err">A series code has 12 letters and numbers.</div>';return}go(c)};
+    const linkOf=c=>location.origin+location.pathname+'?series='+c;
+    const go=(c,fresh)=>{location.href=location.pathname+'?series='+c+(fresh?'&new=1':'')+'#draft'};
+    const flash=(b,t)=>{const o=b.dataset.o||b.textContent;b.dataset.o=o;b.textContent=t;clearTimeout(b._t);b._t=setTimeout(()=>{b.textContent=o},1800)};
+    const copy=async(txt,b,ok)=>{try{await navigator.clipboard.writeText(txt);flash(b,ok||'Copied')}catch(e){const i=document.createElement('input');i.value=txt;i.style.cssText='position:fixed;opacity:0';document.body.appendChild(i);i.select();try{document.execCommand('copy');flash(b,ok||'Copied')}catch(x){flash(b,'Select and copy')}i.remove()}};
+    const share=async(b)=>{const url=linkOf(code),data={title:'Battle Simulator',text:'Join my Battle Simulator series',url};
+      if(navigator.share){try{await navigator.share(data);return}catch(e){if(e&&e.name==='AbortError')return}}
+      copy(url,b,'Link copied')};
+    if(code){const a=getList(),old=a.find(x=>x.code===code);putList([{code,name:old?old.name:'',at:Date.now()},...a.filter(x=>x.code!==code)])}
+    const renderList=()=>{const a=getList(),box=$('#g-list');
+      $('#g-yours').classList.toggle('hide',!a.length);
+      box.innerHTML=a.map(x=>`<div class="sitem${x.code===code?' cur':''}" data-c="${x.code}"><input class="sn" value="${(x.name||'').replace(/"/g,'&quot;')}" placeholder="Nickname (this device only)" maxlength="40" aria-label="Series nickname"><code>${pretty(x.code)}</code><button class="so">${x.code===code?'Back to it':'Open'}</button><button class="sf">Forget</button></div>`).join('')};
+    const showGate=()=>{$('#gate').classList.remove('hide');$('main').classList.add('hide');$('nav').classList.add('hide');$('#serbar').classList.add('hide');$('#welcome').classList.add('hide');$('#g-back').classList.toggle('hide',!code);renderList();window.scrollTo(0,0)};
+    $('#g-list').addEventListener('input',e=>{const r=e.target.closest('.sitem');if(!r||!e.target.classList.contains('sn'))return;putList(getList().map(x=>x.code===r.dataset.c?{...x,name:e.target.value.trim()}:x))});
+    $('#g-list').addEventListener('click',e=>{const r=e.target.closest('.sitem');if(!r)return;const c=r.dataset.c;
+      if(e.target.classList.contains('so')){if(c===code){$('#gate').classList.add('hide');$('main').classList.remove('hide');$('nav').classList.remove('hide');$('#serbar').classList.remove('hide')}else go(c)}
+      if(e.target.classList.contains('sf')){const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to forget';setTimeout(()=>{delete b.dataset.sure;b.textContent='Forget'},3000);return}
+        putList(getList().filter(x=>x.code!==c));if(c===code){ls.set('bs:series','')}renderList()}});
+    if(!code)showGate();
+    else{$('#serbar').classList.remove('hide');$('#s-code').textContent=pretty(code);setPill()}
+    $('#g-new').onclick=()=>go(newCode(),true);
+    $('#g-join').onclick=()=>{let v=$('#g-code').value;try{const u=new URL(v);v=u.searchParams.get('series')||v}catch(e){}const c=clean(v);if(c.length<12){$('#g-msg').innerHTML='<div class="msg err">A series code has 12 letters and numbers. Paste the code or the invite link your friend sent.</div>';return}go(c)};
     $('#g-code').addEventListener('keydown',e=>{if(e.key==='Enter')$('#g-join').click()});
-    $('#s-copy').onclick=async()=>{const url=location.origin+location.pathname+'?series='+code;try{await navigator.clipboard.writeText(url);$('#s-copy').textContent='Link copied'}catch(e){prompt('Copy this link',url)}};
-    $('#s-leave').onclick=()=>{ls.set('bs:series','');try{['bs:draft','bs:fight','bs:record'].forEach(k=>localStorage.removeItem(k))}catch(e){};location.href=location.pathname};
-  });
+    $('#g-back').onclick=()=>{$('#gate').classList.add('hide');$('main').classList.remove('hide');$('nav').classList.remove('hide');$('#serbar').classList.remove('hide')};
+    $('#s-code-btn').onclick=()=>copy(pretty(code),$('#s-code-btn b'),'Code copied');
+    $('#s-copy').onclick=()=>share($('#s-copy'));
+    $('#s-leave').onclick=showGate;
+    $('#pwa-inst').onclick=async()=>{if(!installEv)return;installEv.prompt();try{await installEv.userChoice}catch(e){}installEv=null;$('#pwa-inst').classList.add('hide')};
+    if(installEv)$('#pwa-inst').classList.remove('hide');
+    if(code&&qs.get('new')){$('#welcome').classList.remove('hide');$('#w-code').textContent=pretty(code);$('#w-link').value=linkOf(code);
+      $('#w-copy').onclick=()=>copy(linkOf(code),$('#w-copy'),'Link copied');$('#w-share').onclick=()=>share($('#w-share'));
+      $('#w-x').onclick=()=>$('#welcome').classList.add('hide');
+      try{history.replaceState(null,'',linkOf(code)+location.hash)}catch(e){}}
+    window.addEventListener('online',setPill);
+    setPill()});
 })();
 </script>
 
@@ -221,7 +288,7 @@ window.WEB_MODE=true;
 <header>
   <div class="hd">
     <div class="side">Team A<small id="nameA"></small></div>
-    <div class="score" id="score">7<span>–</span>5<small>Draft series</small></div>
+    <div class="score" id="score">0<span>–</span>0<small>Draft series</small></div>
     <div class="side r">Team B<small id="nameB"></small></div>
   </div>
 </header>
@@ -229,21 +296,36 @@ window.WEB_MODE=true;
   <a href="#draft" data-v="draft">Draft</a>
   <a href="#fight" data-v="fight">Fight</a>
   <a href="#record" data-v="record">Series record</a>
-  <a href="#rules" data-v="rules">Rules and stats</a>
+  <a href="#rules" data-v="rules">Rules</a>
+  <button id="pwa-inst" class="hide" style="margin:6px 0 6px auto;background:var(--gold);color:#111;border:0;flex:none">Install app</button>
   <button id="inst" class="hide" style="margin:6px 0 6px auto;background:var(--gold);color:#111;border:0;flex:none">Install as desktop app</button>
 </div></nav>
 
-<div id="gate" class="hide"><div class="card" style="max-width:560px;margin:40px auto">
-  <h2>Pick a series</h2>
-  <p>A series is one rivalry: two teams, their drafts and their record. Start a new one and send the code to your friend, or join with the code they sent you. Nothing personal is stored, only the drafts.</p>
+<div id="gate" class="hide"><div class="card" style="max-width:600px;margin:40px auto">
+  <h2>Battle Simulator</h2>
+  <p>Draft two teams, roll real fights and keep a shared record with a friend. A <b>series</b> is one rivalry: its drafts and its record. No accounts, no names, only the drafts.</p>
   <div class="row"><button class="pri" id="g-new">Start a new series</button></div>
-  <h3>Join a series</h3>
-  <div class="row"><input id="g-code" placeholder="ABCD-EFGH-JKLM" style="flex:1 1 200px;text-transform:uppercase"><button id="g-join">Join</button></div>
+  <h3>Join a friend's series</h3>
+  <div class="row"><input id="g-code" placeholder="Paste the code or invite link" aria-label="Series code or invite link" style="flex:1 1 220px"><button id="g-join">Join</button></div>
   <div id="g-msg"></div>
+  <div id="g-yours" class="hide"><h3>Your series on this device</h3><div id="g-list"></div><p class="muted" style="font-size:14px">Nicknames stay on this device. Forgetting a series only removes it from this list; the series itself stays with anyone who has the code.</p></div>
+  <div class="row" style="margin-top:12px"><button id="g-back" class="hide">Back to my series</button></div>
+  <details><summary>How it works</summary>
+    <ol><li>Start a series and send the invite link to your friend. Anyone with the code sees the same drafts and record, live.</li>
+    <li>Take turns drafting fighters, animals or even food. An AI sets six stats for each pick; change any number you disagree with.</li>
+    <li>Roll the fight. Real random numbers decide every clash, and every roll is shown in a table. Then watch the pixel replay and read the story.</li></ol>
+    <p class="muted" style="font-size:14px">Tip: install it like an app. On a computer use the Install button in the menu bar; on iPhone, Share, then Add to Home Screen.</p></details>
 </div></div>
-<div id="serbar" class="hide" style="max-width:1240px;margin:12px auto 0;padding:0 16px"><div class="row" style="justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 14px">
-  <span>Series code <b id="s-code" style="font-family:'Press Start 2P',monospace;font-size:13px;letter-spacing:1px"></b> <span class="muted" id="s-sync"></span></span>
-  <span class="row"><button id="s-ai">AI settings</button><button id="s-copy">Copy invite link</button><button id="s-leave">Switch series</button></span></div></div>
+<div id="serbar" class="hide"><div class="sb">
+  <button class="sc" id="s-code-btn" title="Copy the series code"><span class="muted">Series</span> <b id="s-code"></b></button>
+  <span class="pill" id="s-sync" role="status" data-state="">Connecting…</span>
+  <span class="sbb"><button id="s-copy">Invite</button><button id="s-ai">AI settings</button><button id="s-leave">My series</button></span></div></div>
+<div id="welcome" class="hide"><div class="card">
+  <h2>Your series is ready</h2>
+  <p>Send this link to your friend. Anyone with it sees the same drafts and record, live. Keep the code safe: it is the only key.</p>
+  <div class="big" id="w-code"></div>
+  <div class="row"><input id="w-link" readonly aria-label="Invite link" style="flex:1 1 260px"><button class="pri" id="w-copy">Copy link</button><button id="w-share">Share…</button><button id="w-x">Got it</button></div>
+</div></div>
 <main>
 <!-- DRAFT -->
 <section id="v-draft">
@@ -368,7 +450,7 @@ window.WEB_MODE=true;
     <p class="muted" id="r-src"></p>
     <div class="scroll"><table class="stack" id="r-table"><thead><tr><th>#</th><th>Draft</th><th>Arena</th><th>Winner</th><th>Survivors</th><th></th></tr></thead><tbody></tbody></table></div>
   </div>
-  <div class="card hide" id="r-view"><div class="row" style="justify-content:space-between"><h2 id="r-vt"></h2><button id="r-vclose">Close</button></div><article class="story" id="r-vs"></article></div>
+  <div class="card hide" id="r-view"><div class="row" style="justify-content:space-between"><h2 id="r-vt"></h2><span class="row"><button id="r-vcopy">Copy writeup</button><button id="r-vdl">Download</button><button id="r-vclose">Close</button></span></div><article class="story" id="r-vs"></article></div>
   <div class="card">
     <h3 style="margin-top:0">Add a result by hand</h3>
     <div class="grid">
@@ -383,7 +465,7 @@ window.WEB_MODE=true;
   <div class="card">
     <h3 style="margin-top:0">Back up or move a series</h3>
     <p class="muted">Copy the whole record (with writeups) as text, or paste one in to add its drafts here.</p>
-    <div class="row"><button id="x-copy">Copy series as text</button><label class="row" style="gap:8px"><input type="file" id="x-file" accept=".json,application/json" style="width:auto"></label><button id="x-paste">Import pasted text</button></div>
+    <div class="row"><button id="x-copy">Copy series as text</button><button id="x-dl">Download series file</button><label class="row" style="gap:8px"><input type="file" id="x-file" accept=".json,application/json" style="width:auto"></label><button id="x-paste">Import pasted text</button></div>
     <textarea id="x-text" placeholder="Paste a copied series here" style="margin-top:10px"></textarea>
     <div id="x-msg"></div>
   </div>
@@ -393,7 +475,7 @@ window.WEB_MODE=true;
 <section id="v-rules" class="hide">
   <div class="card story" style="max-width:none">
     <h2>How the stats work</h2>
-    <p>Every pick gets five stats from 0 to 10, set for its prime version. An AI assigns them when you look a pick up, and you can change any number before you confirm the pick.</p>
+    <p>Every pick gets six stats from 0 to 10, set for its prime version. An AI assigns them when you look a pick up, and you can change any number before you confirm the pick.</p>
     <table class="stack"><thead><tr><th>Stat</th><th>What it does in the fight</th></tr></thead><tbody id="statrules"></tbody></table>
     <h3>How a fight is rolled</h3>
     <ol>
@@ -1219,7 +1301,7 @@ const fileOf=x=>x.file||(/^seed\d+$/.test(x.id||'')?`writeups/draft-${x.num}.md`
 function tally(){const t={A:0,B:0,T:0};record.forEach(x=>{if(x.winner==='A'||x.winner==='B')t[x.winner]++;else t.T++});return t}
 function renderScore(){const t=tally();$('#score').innerHTML=`${t.A}<span>–</span>${t.B}<small>Draft series${record.length?' · '+record.length+' drafts':''}${t.T?' · '+t.T+(t.T>1?' ties':' tie'):''}</small>`}
 function renderRecord(){const rows=[...record].sort((a,b)=>(b.num||0)-(a.num||0));
-  $('#r-src').textContent=recordFromDb?'Saved with the app, so it is the same on every device you open it on.':'Saved in this browser only (shared saving is not available in this view).';
+  $('#r-src').textContent=recordFromDb?'Shared with everyone who has this series code and kept up to date live, so it is the same on every device.':'Saved in this browser only (shared saving is not available in this view).';
   $('#r-table tbody').innerHTML=rows.map(x=>`<tr><td>${esc(x.num)}</td><td>${esc(x.name)}</td><td>${esc(x.arena)}</td><td><b style="color:var(--${x.winner==='A'?'a':x.winner==='B'?'b':'mute'})">${x.winner==='A'||x.winner==='B'?'Team '+esc(x.winner):esc(x.winner)}</b></td><td>${esc(x.survivors)}</td>
     <td><div class="row">${x.writeup||fileOf(x)?`<button data-view="${esc(x.id)}">Read</button>`:''}<button data-del="${esc(x.id)}">Delete</button></div></td></tr>`).join('');
   $('#r-table').onclick=async e=>{const v=e.target.closest('[data-view]'),d=e.target.closest('[data-del]');
@@ -1228,6 +1310,8 @@ function renderRecord(){const rows=[...record].sort((a,b)=>(b.num||0)-(a.num||0)
     if(d){if(!d.dataset.sure){d.dataset.sure=1;d.textContent='Tap again';setTimeout(()=>{delete d.dataset.sure;d.textContent='Delete'},3000);return}
       const id=d.dataset.del;record=record.filter(r=>r.id!==id);LS.set('record',record);if(db)db.doc('fights/'+id).delete().catch(()=>{});renderRecord();renderScore();}};}
 $('#r-vclose').onclick=()=>$('#r-view').classList.add('hide');
+$('#r-vcopy').onclick=async()=>{const b=$('#r-vcopy'),t=$('#r-vs').innerText;try{await navigator.clipboard.writeText(t);b.textContent='Copied'}catch(e){b.textContent='Select and copy'}setTimeout(()=>b.textContent='Copy writeup',1800)};
+$('#r-vdl').onclick=()=>{const t=$('#r-vt').textContent+'\n\n'+$('#r-vs').innerText,a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));a.download=($('#r-vt').textContent||'writeup').replace(/[^A-Za-z0-9]+/g,'-').slice(0,60)+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
 $('#m-add').onclick=async()=>{const e={num:+$('#m-num').value||Math.max(0,...record.map(x=>+x.num||0))+1,name:$('#m-name').value.trim()||'Draft',arena:$('#m-arena').value.trim(),winner:$('#m-win').value,survivors:$('#m-surv').value.trim(),at:Date.now()};
   e.id='d'+e.num+'-'+Date.now().toString(36);record.push(e);await saveEntry(e);renderRecord();renderScore();['num','name','arena','surv'].forEach(k=>$('#m-'+k).value='');};
 $('#x-copy').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify({kind:'battle-sim-series',v:1,record},null,0));$('#x-msg').innerHTML='<div class="msg ok">Copied.</div>'}catch(e){$('#x-text').value=JSON.stringify({kind:'battle-sim-series',v:1,record});$('#x-msg').innerHTML='<div class="msg ok">Copying was blocked, so the text is in the box above. Select it and copy it.</div>'}};
@@ -1238,6 +1322,10 @@ async function importSeries(t){let o;try{o=JSON.parse(t)}catch(e){$('#x-msg').in
     record=record.filter(x=>x.id!==e.id);record.push(e);await saveEntry(e);k++}
   renderRecord();renderScore();$('#x-msg').innerHTML=`<div class="msg ok">Imported ${k} draft${k===1?'':'s'}.</div>`}
 $('#x-paste').onclick=()=>importSeries($('#x-text').value);
+$('#x-dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({kind:'battle-sim-series',v:1,record},null,1)],{type:'application/json'}));a.download='battle-simulator-series.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||(location.hash||'#draft')!=='#fight')return;const t=e.target;if(t&&/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(t.tagName)||(t&&t.isContentEditable))return;
+  if(e.key===' '){e.preventDefault();$('#w-play').click()}else if(e.key==='ArrowRight'){$('#w-next').click()}else if(e.key==='r'||e.key==='R'){$('#w-restart').click()}});
+$('#w-play').title='Play or pause (Space)';$('#w-next').title='Next moment (Right arrow)';$('#w-restart').title='Restart (R)';
 $('#x-file').onchange=async e=>{const f=e.target.files[0];if(f)importSeries(await f.text())};
 async function saveEntry(e){LS.set('record',record);if(db){try{await db.doc('fights/'+e.id).set(e)}catch(x){}}}
 
